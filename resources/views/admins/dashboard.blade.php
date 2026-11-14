@@ -2,7 +2,7 @@
 
 @section('content')
 @php
-    $adminName = $adminName ?? 'Admin';
+    $adminName = $adminName ?? auth()->user()?->nama ?? 'Admin';
 
     // Path ikon (Heroicons outline)
     $ic = [
@@ -19,27 +19,32 @@
 
     // Kartu statistik dari Database
     $stats = [
-        ['Total Perangkat',   $totalPerangkat ?? 0, 'Seluruh perangkat terdaftar', 'monitor'],
-        ['Total User',        $totalUser ?? 0, 'Jumlah user terdaftar',       'users'],
-        ['Total Tiket',       $totalTiket ?? 0, 'Seluruh tiket masuk',         'ticket'],
-        ['Tiket Pending',     $tiketPending ?? 0, 'Tiket belum ditangani',       'clock'],
-        ['Sedang Diperbaiki', $tiketProses ?? 0, 'Tiket dalam proses perbaikan','wrench'],
+        ['Total Perangkat',   $totalPerangkat ?? 0, 'Seluruh perangkat terdaftar',  'monitor'],
+        ['Total User',        $totalUser ?? 0,      'Jumlah user terdaftar',        'users'],
+        ['Total Tiket',       $totalTiket ?? 0,     'Seluruh tiket masuk',          'ticket'],
+        ['Tiket Menunggu',    $tiketPending ?? 0,   'Menunggu konfirmasi / proses', 'clock'],
+        ['Sedang Diperbaiki', $tiketProses ?? 0,    'Tiket dalam proses perbaikan', 'wrench'],
     ];
 
     // Donut kondisi perangkat dari Database
     $kondisi = [
-        ['label' => 'Baik',      'value' => $kondisiBaik ?? 0, 'color' => '#e6edf5'],
+        ['label' => 'Baik',      'value' => $kondisiBaik ?? 0,      'color' => '#e6edf5'],
         ['label' => 'Perbaikan', 'value' => $kondisiPerbaikan ?? 0, 'color' => '#66779b'],
-        ['label' => 'Rusak',     'value' => $kondisiRusak ?? 0, 'color' => '#10254a'],
+        ['label' => 'Rusak',     'value' => $kondisiRusak ?? 0,     'color' => '#10254a'],
     ];
     $kondisiTotal = collect($kondisi)->sum('value');
     $circ = 2 * pi() * 40;
 
-    // Statistik Tiket per Bulan (Contoh mapping dinamis/fallback)
-    $chartMax = 350;
-    $chart = [
-        ['Jan', 40, 20], ['Feb', 50, 30], ['Mar', 60, 45],
-        ['Apr', 80, 60], ['Mei', 90, 75], ['Jun', 120, 100],
+    // Statistik Tiket Bulanan dari Database
+    $chartData = $monthlyChart ?? [];
+    $chartMax = max(10, (int) ($chartMax ?? 10));
+    $ySteps = [
+        $chartMax,
+        (int) round($chartMax * 0.8),
+        (int) round($chartMax * 0.6),
+        (int) round($chartMax * 0.4),
+        (int) round($chartMax * 0.2),
+        0,
     ];
 
     $akses = [
@@ -48,20 +53,35 @@
         ['Kelola Ticket', 'Periksa laporan kerusakan', 'ticket',  route('admin.tickets.index')],
     ];
 
-    // Warna status tiket
+    // Mapping Label & Warna Status Sesuai Skema Database
+    $statusLabels = [
+        'open'      => 'Baru / Menunggu',
+        'confirmed' => 'Dikonfirmasi',
+        'process'   => 'Dalam Pengerjaan',
+        'completed' => 'Normal/Berhasil',
+        'failed'    => 'Rusak',
+        'canceled'  => 'Dibatalkan',
+    ];
+
     $statusDot = [
-        'pending'  => ['text-red-600',    'bg-red-500'],
-        'diproses' => ['text-yellow-500', 'bg-yellow-400'],
-        'selesai'  => ['text-green-600',  'bg-green-500'],
+        'open'      => ['text-sky-600',     'bg-sky-500'],
+        'confirmed' => ['text-amber-600',   'bg-amber-500'],
+        'process'   => ['text-indigo-600',  'bg-indigo-500'],
+        'completed' => ['text-emerald-600', 'bg-emerald-500'],
+        'failed'    => ['text-rose-600',    'bg-rose-500'],
+        'canceled'  => ['text-slate-600',   'bg-slate-400'],
     ];
 
     $statusPill = [
-        'selesai'  => 'bg-green-200 text-green-800',
-        'diproses' => 'bg-yellow-300 text-yellow-900',
-        'pending'  => 'bg-rose-400 text-white',
+        'completed' => 'bg-emerald-100 text-emerald-800',
+        'failed'    => 'bg-rose-100 text-rose-800',
+        'process'   => 'bg-indigo-100 text-indigo-800',
+        'confirmed' => 'bg-amber-100 text-amber-800',
+        'open'      => 'bg-sky-100 text-sky-800',
+        'canceled'  => 'bg-slate-200 text-slate-700',
     ];
 
-    $nf = fn ($n) => number_format($n, 0, ',', '.');
+    $nf = fn ($n) => number_format((int) $n, 0, ',', '.');
 @endphp
 
 <div x-data="{ sidebarOpen: false }" @keydown.escape.window="sidebarOpen = false"
@@ -71,7 +91,7 @@
     <x-sidebar role="admin" active="dashboard" />
 
     <div class="flex min-w-0 flex-1 flex-col">
-        <x-navbar name="Fikri" role="Admin" />
+        <x-navbar :name="$adminName" role="Admin" />
 
         <main class="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
 
@@ -114,12 +134,14 @@
                             @php $acc = 0; @endphp
                             @if($kondisiTotal > 0)
                                 @foreach ($kondisi as $k)
-                                    @php $len = $k['value'] / $kondisiTotal * $circ; @endphp
-                                    <circle cx="50" cy="50" r="40" fill="none" stroke="{{ $k['color'] }}" stroke-width="14"
-                                            stroke-dasharray="{{ round($len, 2) }} {{ round($circ - $len, 2) }}"
-                                            stroke-dashoffset="{{ round(-$acc, 2) }}"
-                                            transform="rotate(-90 50 50)"/>
-                                    @php $acc += $len; @endphp
+                                    @php $len = ($k['value'] / $kondisiTotal) * $circ; @endphp
+                                    @if ($len > 0)
+                                        <circle cx="50" cy="50" r="40" fill="none" stroke="{{ $k['color'] }}" stroke-width="14"
+                                                stroke-dasharray="{{ round($len, 2) }} {{ round($circ - $len, 2) }}"
+                                                stroke-dashoffset="{{ round(-$acc, 2) }}"
+                                                transform="rotate(-90 50 50)"/>
+                                        @php $acc += $len; @endphp
+                                    @endif
                                 @endforeach
                             @else
                                 <circle cx="50" cy="50" r="40" fill="none" stroke="#e2e8f0" stroke-width="14"/>
@@ -142,27 +164,45 @@
                     </div>
                 </section>
 
-                {{-- Statistik Tiket (bar) --}}
-                <section class="rounded-lg bg-white p-5 shadow-sm">
-                    <h2 class="text-base font-semibold text-slate-900">Statistik Tiket Bulanan</h2>
+                {{-- Statistik Tiket Bulanan (bar dari Database) --}}
+                <section class="flex flex-col justify-between rounded-lg bg-white p-5 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="text-base font-semibold text-slate-900">Statistik Tiket Bulanan</h2>
+                        <div class="flex items-center gap-3 text-[11px] text-slate-500">
+                            <span class="inline-flex items-center gap-1">
+                                <span class="h-2.5 w-2.5 rounded-xs bg-slate-200"></span> Masuk
+                            </span>
+                            <span class="inline-flex items-center gap-1">
+                                <span class="h-2.5 w-2.5 rounded-xs bg-[#10254a]"></span> Selesai
+                            </span>
+                        </div>
+                    </div>
+
                     <div class="mt-4 flex gap-3">
                         <div class="flex h-44 flex-col justify-between text-[11px] leading-none text-slate-600">
-                            @foreach ([150, 120, 90, 60, 30, 0] as $y)
-                                <span class="text-right">{{ $y }}</span>
+                            @foreach ($ySteps as $y)
+                                <span class="text-right">{{ $nf($y) }}</span>
                             @endforeach
                         </div>
                         <div class="flex-1">
-                            <div class="flex h-44 items-end justify-between border-b border-slate-100 px-1">
-                                @foreach ($chart as [$bulan, $total, $selesai])
-                                    <div class="relative h-full w-5" title="{{ $bulan }}: {{ $selesai }} dari {{ $total }} tiket">
-                                        <div class="absolute bottom-0 w-full rounded-sm bg-slate-100" style="height: {{ ($total / 150) * 100 }}%"></div>
-                                        <div class="absolute bottom-0 left-1/2 w-2.5 -translate-x-1/2 rounded-sm bg-[#10254a]" style="height: {{ ($selesai / 150) * 100 }}%"></div>
+                            <div class="flex h-44 items-end justify-between border-b border-slate-100 px-2">
+                                @foreach ($chartData as $item)
+                                    @php
+                                        $totalPct = min(100, round(($item['total'] / $chartMax) * 100, 2));
+                                        $selesaiPct = min(100, round(($item['selesai'] / $chartMax) * 100, 2));
+                                    @endphp
+                                    <div class="group relative flex h-full w-6 items-end justify-center"
+                                         title="{{ $item['label'] }}: {{ $item['selesai'] }} selesai dari {{ $item['total'] }} tiket">
+                                        <div class="w-full rounded-t-sm bg-slate-100 transition-all duration-300 group-hover:bg-slate-200"
+                                             style="height: {{ $totalPct }}%"></div>
+                                        <div class="absolute bottom-0 left-1/2 w-3 -translate-x-1/2 rounded-t-sm bg-[#10254a] transition-all duration-300"
+                                             style="height: {{ $selesaiPct }}%"></div>
                                     </div>
                                 @endforeach
                             </div>
-                            <div class="mt-2 flex justify-between px-1 text-xs text-slate-700">
-                                @foreach ($chart as [$bulan])
-                                    <span class="w-5 text-center">{{ $bulan }}</span>
+                            <div class="mt-2 flex justify-between px-2 text-xs text-slate-700">
+                                @foreach ($chartData as $item)
+                                    <span class="w-6 text-center">{{ $item['label'] }}</span>
                                 @endforeach
                             </div>
                         </div>
@@ -195,36 +235,47 @@
                 <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                     <div>
                         <h2 class="text-xl font-semibold text-slate-900">Tiket Terbaru</h2>
-                        <p class="mt-1 text-sm text-slate-500">Menampilkan laporan kerusakan yang baru masuk.</p>
+                        <p class="mt-1 text-sm text-slate-500">Menampilkan laporan kerusakan aktif yang baru masuk maupun sedang ditangani.</p>
                     </div>
                 </div>
 
                 <div class="mt-5 overflow-x-auto rounded-lg border border-slate-200">
-                    <table class="w-full min-w-[560px] text-left text-sm">
-                        <thead class="bg-[#f1f5f9] text-base text-slate-900">
+                    <table class="w-full min-w-[640px] text-left text-sm">
+                        <thead class="bg-[#f1f5f9] text-sm font-semibold text-slate-900">
                             <tr>
-                                <th class="px-6 py-3.5 font-medium">ID Tiket</th>
-                                <th class="px-6 py-3.5 font-medium">Perangkat</th>
-                                <th class="px-6 py-3.5 font-medium">Pelapor</th>
-                                <th class="px-6 py-3.5 font-medium">Status</th>
+                                <th class="px-6 py-3.5">ID Tiket</th>
+                                <th class="px-6 py-3.5">Perangkat</th>
+                                <th class="px-6 py-3.5">Pelapor</th>
+                                <th class="px-6 py-3.5">Status</th>
+                                <th class="px-6 py-3.5 text-right">Aksi</th>
                             </tr>
                         </thead>
-                        <tbody class="text-slate-800">
+                        <tbody class="divide-y divide-slate-200 text-slate-800">
                             @forelse ($tiketBaru ?? [] as $t)
-                                @php $st = strtolower($t->status); @endphp
-                                <tr class="border-t border-slate-200">
-                                    <td class="px-6 py-4 font-mono font-semibold">{{ $t->kode_ticket ?? '#TC-00'.$t->id }}</td>
-                                    <td class="px-6 py-4">{{ $t->device->nama_device ?? '-' }}</td>
-                                    <td class="px-6 py-4">{{ $t->user->nama ?? '-' }}</td>
+                                @php $st = strtolower((string) $t->status); @endphp
+                                <tr class="transition-colors hover:bg-slate-50/70">
+                                    <td class="whitespace-nowrap px-6 py-4 font-mono font-semibold text-slate-900">{{ $t->kode_ticket ?? '#TC-00'.$t->id }}</td>
                                     <td class="px-6 py-4">
-                                        <span class="inline-flex items-center gap-2 text-base font-medium {{ $statusDot[$st][0] ?? 'text-slate-600' }}">
-                                            <span class="h-2 w-2 rounded-full {{ $statusDot[$st][1] ?? 'bg-slate-400' }}"></span>{{ ucfirst($t->status) }}
+                                        <div class="font-medium text-slate-900">{{ $t->device?->nama_device ?? 'Perangkat tidak tersedia' }}</div>
+                                        <div class="text-xs text-slate-500">{{ $t->judul }}</div>
+                                    </td>
+                                    <td class="whitespace-nowrap px-6 py-4">{{ $t->reporter?->nama ?? '-' }}</td>
+                                    <td class="whitespace-nowrap px-6 py-4">
+                                        <span class="inline-flex items-center gap-2 text-xs font-semibold {{ $statusDot[$st][0] ?? 'text-slate-600' }}">
+                                            <span class="h-2 w-2 rounded-full {{ $statusDot[$st][1] ?? 'bg-slate-400' }}"></span>
+                                            {{ $statusLabels[$st] ?? ucfirst($st) }}
                                         </span>
+                                    </td>
+                                    <td class="whitespace-nowrap px-6 py-4 text-right">
+                                        <a href="{{ route('admin.tickets.show', $t) }}"
+                                           class="inline-flex items-center gap-1.5 rounded-lg border border-[#10254a] px-3 py-1.5 text-xs font-semibold text-[#10254a] transition-colors hover:bg-slate-50">
+                                            Detail
+                                        </a>
                                     </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="4" class="px-6 py-8 text-center text-slate-400">Belum ada tiket masuk.</td>
+                                    <td colspan="5" class="px-6 py-8 text-center text-slate-400">Belum ada tiket aktif masuk.</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -241,32 +292,48 @@
 
             {{-- ============ RIWAYAT KERUSAKAN ============ --}}
             <section class="rounded-lg bg-white p-4 shadow-sm sm:p-6">
-                <h2 class="text-xl font-semibold text-slate-900">Riwayat Kerusakan</h2>
-                <p class="mt-1 text-sm text-slate-500">Daftar laporan kerusakan perangkat terbaru dalam sistem</p>
+                <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div>
+                        <h2 class="text-xl font-semibold text-slate-900">Riwayat Kerusakan</h2>
+                        <p class="mt-1 text-sm text-slate-500">Daftar laporan kerusakan perangkat terbaru yang telah selesai ditangani</p>
+                    </div>
+                    <a href="{{ route('admin.history.index') }}" class="text-xs font-semibold text-[#10254a] hover:underline">
+                        Lihat Riwayat Lengkap &rarr;
+                    </a>
+                </div>
 
                 <div class="mt-5 overflow-x-auto rounded-lg border border-slate-200">
                     <table class="w-full min-w-[820px] text-left text-sm">
-                        <thead class="bg-[#f1f5f9] text-base text-slate-900">
+                        <thead class="bg-[#f1f5f9] text-sm font-semibold text-slate-900">
                             <tr>
-                                <th class="px-5 py-3.5 font-medium">No</th>
-                                <th class="px-5 py-3.5 font-medium">ID Tiket</th>
-                                <th class="px-5 py-3.5 font-medium">Tanggal Laporan</th>
-                                <th class="px-5 py-3.5 font-medium">Perangkat</th>
-                                <th class="px-5 py-3.5 font-medium">Subjek</th>
-                                <th class="px-5 py-3.5 text-center font-medium">Status</th>
+                                <th class="px-5 py-3.5">No</th>
+                                <th class="px-5 py-3.5">ID Tiket</th>
+                                <th class="px-5 py-3.5">Tanggal Laporan</th>
+                                <th class="px-5 py-3.5">Perangkat</th>
+                                <th class="px-5 py-3.5">Subjek</th>
+                                <th class="px-5 py-3.5 text-center">Status</th>
                             </tr>
                         </thead>
-                        <tbody class="text-slate-800">
+                        <tbody class="divide-y divide-slate-200 text-slate-800">
                             @forelse ($riwayat ?? [] as $n => $r)
-                                @php $st = strtolower($r->status); @endphp
-                                <tr class="border-t border-slate-200">
+                                @php
+                                    $st = strtolower((string) $r->status);
+                                    $reportDate = $r->tanggal ?? $r->created_at;
+                                @endphp
+                                <tr class="transition-colors hover:bg-slate-50/70">
                                     <td class="px-5 py-4">{{ $n + 1 }}</td>
-                                    <td class="px-5 py-4 font-mono font-semibold text-blue-600">{{ $r->kode_ticket ?? '#TC-00'.$r->id }}</td>
-                                    <td class="whitespace-nowrap px-5 py-4">{{ $r->created_at?->translatedFormat('d M Y, H:i') ?? '-' }}</td>
-                                    <td class="px-5 py-4">{{ $r->device->nama_device ?? '-' }}</td>
+                                    <td class="whitespace-nowrap px-5 py-4 font-mono font-semibold text-blue-600">
+                                        <a href="{{ route('admin.tickets.show', $r) }}" class="hover:underline">
+                                            {{ $r->kode_ticket ?? '#TC-00'.$r->id }}
+                                        </a>
+                                    </td>
+                                    <td class="whitespace-nowrap px-5 py-4">{{ $reportDate?->translatedFormat('d M Y, H:i') ?? '-' }}</td>
+                                    <td class="px-5 py-4">{{ $r->device?->nama_device ?? '-' }}</td>
                                     <td class="px-5 py-4">{{ $r->judul ?? '-' }}</td>
                                     <td class="px-5 py-4 text-center">
-                                        <span class="inline-block min-w-[6.5rem] rounded-md px-3 py-2 text-xs font-semibold {{ $statusPill[$st] ?? 'bg-slate-200 text-slate-700' }}">{{ ucfirst($r->status) }}</span>
+                                        <span class="inline-block min-w-[7.5rem] rounded-md px-3 py-1.5 text-xs font-semibold {{ $statusPill[$st] ?? 'bg-slate-200 text-slate-700' }}">
+                                            {{ $statusLabels[$st] ?? ucfirst($st) }}
+                                        </span>
                                     </td>
                                 </tr>
                             @empty

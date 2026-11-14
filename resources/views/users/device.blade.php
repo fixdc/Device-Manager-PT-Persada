@@ -2,55 +2,105 @@
 
 @section('content')
 @php
-    /*
-     * DATA DUMMY (frontend only).
-     * Nanti ganti dengan perangkat milik user yang login, lengkap dengan riwayat tiketnya ($devices).
-     * Kalau user hanya punya satu perangkat, pilihan perangkat di atas otomatis tidak tampil.
-     */
-    $devices = [
-        [
-            'id' => 'DEV-001', 'nama' => 'Laptop Acer', 'kategori' => 'Laptop', 'merek' => 'Acer', 'model' => null, 'serial' => null,
-            'lokasi' => 'Lantai 6 - Ruang PPDP', 'departemen' => 'POKJA - Perencanaan Pengembangan dan Pengaduan', 'pengadaan' => null,
-            'kondisi' => 'Baik', 'penggunaan' => 'Sedang Digunakan',
-            'tickets' => [
-                ['judul' => 'Main Valorant Lag Cuma Dapet 20 FPS', 'tanggal' => '17 Oktober 2026', 'kode' => 'DV-2024-005', 'tipe' => 'Incident', 'status' => 'Selesai', 'teknisi' => 'Riski November',
-                 'keluhan' => 'Saya main valorant cuma dapet 20 FPS padahal sudah rata kiri tapi tetep aja, saya jadi gabisa main dan botfrag coba dah di anu anukan saya gatau',
-                 'perbaikan' => 'Menambah Ram dan di instal RTX 3050 via kabel lan sama prosessornya make mesin twin turbo V8 punya Porsche',
-                 'dibuat' => '17 Oktober 2024', 'selesai' => '20 Oktober 2026'],
-                ['judul' => 'Judul Masalah', 'tanggal' => '17 Oktober 2026', 'kode' => 'DV-2024-006', 'tipe' => 'Incident', 'status' => 'Diproses', 'teknisi' => 'Riski November',
-                 'keluhan' => '-', 'perbaikan' => '-', 'dibuat' => '17 Oktober 2026', 'selesai' => '-'],
-            ],
-        ],
-        [
-            'id' => 'DEV-002', 'nama' => 'Monitor LG 24 Inch UltraGear', 'kategori' => 'Monitor', 'merek' => 'LG', 'model' => '24GN600', 'serial' => 'SN-8438291809281092',
-            'lokasi' => 'Lantai 6 - Ruang PPDP', 'departemen' => 'POKJA - Perencanaan Pengembangan dan Pengaduan', 'pengadaan' => '12 Oktober 2024',
-            'kondisi' => 'Perlu Perbaikan', 'penggunaan' => 'Sedang Digunakan',
-            'tickets' => [
-                ['judul' => 'Layar berkedip saat kecerahan tinggi', 'tanggal' => '02 November 2026', 'kode' => 'DV-2024-009', 'tipe' => 'Problem', 'status' => 'Pending', 'teknisi' => null,
-                 'keluhan' => 'Layar berkedip setiap kali kecerahan dinaikkan di atas 70 persen.', 'perbaikan' => '-', 'dibuat' => '02 November 2026', 'selesai' => '-'],
-            ],
-        ],
+    $user = auth()->user();
+
+    // Menggunakan 'id_user' sesuai relasi di App\Models\Device
+    $userDevices = \App\Models\Device::with([
+            'category',
+            'department',
+            'tickets' => fn ($q) => $q->with(['technician', 'repairHistory'])->orderByDesc('tanggal'),
+        ])
+        ->where('id_user', $user->id)
+        ->get();
+
+    $ticketStatusLabels = [
+        'open'      => 'Pending',
+        'confirmed' => 'Dikonfirmasi',
+        'process'   => 'Diproses',
+        'completed' => 'Selesai',
+        'failed'    => 'Rusak',
+        'canceled'  => 'Dibatalkan',
     ];
+
+    $devices = $userDevices->map(function ($d) use ($ticketStatusLabels) {
+        $lokasiText = collect([
+            $d->department?->lantai ? 'Lantai ' . $d->department->lantai : null,
+            $d->lokasi ?? $d->department?->nama,
+        ])->filter()->implode(' - ');
+
+        return [
+            'db_id'      => $d->id,
+            'id'         => $d->kode_device,
+            'nama'       => $d->nama_device,
+            'kategori'   => $d->category?->nama ?? 'Belum dikategorikan',
+            'merek'      => $d->merek ?? null,
+            'model'      => $d->model ?? null,
+            'serial'     => $d->nomor_seri ?? null,
+            'lokasi'     => $lokasiText ?: null,
+            'departemen' => $d->department?->nama ?? null,
+            'pengadaan'  => $d->tanggal_pengadaan?->translatedFormat('d F Y'),
+            'kondisi'    => $d->kondisi ?? match ($d->status ?? '') {
+                'aktif'     => 'Baik',
+                'perbaikan' => 'Perlu Perbaikan',
+                'rusak'     => 'Rusak',
+                default     => 'Baik',
+            },
+            'penggunaan' => $d->status_penggunaan ?? match ($d->status ?? '') {
+                'aktif'     => 'Sedang Digunakan',
+                'perbaikan' => 'Dalam Perbaikan',
+                'rusak'     => 'Tidak Digunakan',
+                default     => 'Sedang Digunakan',
+            },
+            'tickets'    => $d->tickets->map(function ($t) use ($ticketStatusLabels) {
+                $statusLabel = $ticketStatusLabels[$t->status] ?? $t->status;
+                $hasilCatatan = $t->status === 'canceled'
+                    ? ($t->catatan ? 'Dibatalkan: ' . $t->catatan : 'Tiket dibatalkan oleh admin.')
+                    : ($t->repairHistory?->tindakan ?: ($t->catatan ?: '-'));
+
+                return [
+                    'judul'     => $t->judul,
+                    'tanggal'   => $t->tanggal?->translatedFormat('d F Y') ?? '-',
+                    'kode'      => $t->kode_ticket,
+                    'tipe'      => $t->prioritas ? ucfirst($t->prioritas) : 'Incident',
+                    'status'    => $statusLabel,
+                    'teknisi'   => $t->technician?->nama ?? null,
+                    'keluhan'   => $t->deskripsi ?: '-',
+                    'perbaikan' => $hasilCatatan,
+                    'dibuat'    => $t->tanggal?->translatedFormat('d F Y, H:i') ?? '-',
+                    'selesai'   => $t->repairHistory?->tanggal_selesai
+                        ? $t->repairHistory->tanggal_selesai->translatedFormat('d F Y, H:i')
+                        : (in_array($t->status, ['completed', 'failed', 'canceled']) ? ($t->updated_at?->translatedFormat('d F Y, H:i') ?? '-') : '-'),
+                ];
+            })->values()->all(),
+        ];
+    })->values()->all();
 
     // Kondisi & status penggunaan perangkat
     $conditionStyle = [
         'Baik'            => 'bg-green-200 text-green-700',
+        'Normal'          => 'bg-green-200 text-green-700',
         'Perlu Perbaikan' => 'bg-amber-100 text-amber-700',
         'Rusak'           => 'bg-rose-100 text-rose-600',
     ];
     $usageStyle = [
         'Sedang Digunakan' => 'bg-blue-100 text-blue-700',
+        'Digunakan'        => 'bg-blue-100 text-blue-700',
         'Tidak Digunakan'  => 'bg-slate-100 text-slate-600',
         'Dalam Perbaikan'  => 'bg-amber-100 text-amber-700',
     ];
     $ticketStatusStyle = [
-        'Selesai'  => 'bg-green-200 text-green-700',
-        'Diproses' => 'bg-amber-100 text-amber-700',
-        'Pending'  => 'bg-rose-100 text-rose-600',
+        'Selesai'      => 'bg-green-200 text-green-700',
+        'Diproses'     => 'bg-amber-100 text-amber-700',
+        'Dikonfirmasi' => 'bg-sky-100 text-sky-700',
+        'Pending'      => 'bg-rose-100 text-rose-600',
+        'Rusak'        => 'bg-rose-100 text-rose-600',
+        'Dibatalkan'   => 'bg-slate-200 text-slate-700',
     ];
 
     // Tujuan tombol "Buat Laporan / Ticket" (halaman Buat Tiket)
-    $createUrl = route('tickets.create');
+    $createUrl = \Illuminate\Support\Facades\Route::has('tickets.create')
+        ? route('tickets.create')
+        : (\Illuminate\Support\Facades\Route::has('user.tickets.create') ? route('user.tickets.create') : url('/tiket/buat'));
 
     // Path ikon (Heroicons outline)
     $ic = [
@@ -66,7 +116,11 @@
     );
 @endphp
 
-<div x-data="{ sidebarOpen: false, current: @js($devices[0]['id'] ?? null) }"
+<div x-data="{
+        sidebarOpen: false,
+        current: @js($devices[0]['id'] ?? null),
+        currentDbId: @js($devices[0]['db_id'] ?? null)
+     }"
      @keydown.escape.window="sidebarOpen = false"
      class="relative flex h-screen overflow-hidden bg-[#fafafa] text-slate-800">
 
@@ -74,9 +128,10 @@
     <x-sidebar role="user" active="perangkat" />
 
     <div class="flex min-w-0 flex-1 flex-col">
-        <x-navbar name="Fikri" role="User" />
+        <x-navbar :name="$user->nama" role="User" />
 
         <main class="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
+
             <div class="mx-auto w-full max-w-6xl space-y-5">
 
                 @if (count($devices) === 0)
@@ -92,7 +147,8 @@
                     @if (count($devices) > 1)
                         <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Pilih perangkat">
                             @foreach ($devices as $device)
-                                <button type="button" role="tab" @click="current = '{{ $device['id'] }}'"
+                                <button type="button" role="tab"
+                                        @click="current = '{{ $device['id'] }}'; currentDbId = '{{ $device['db_id'] }}'"
                                         :aria-selected="current === '{{ $device['id'] }}'"
                                         class="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-colors"
                                         :class="current === '{{ $device['id'] }}' ? 'border-[#10254a] bg-[#10254a] text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'">
@@ -161,7 +217,7 @@
                                 </div>
                             </div>
 
-                            {{-- Riwayat perbaikan / ticket --}}
+                            {{-- Riwayat perbaikan / ticket (Dropdown) --}}
                             <div class="mt-10">
                                 <h2 class="text-lg font-semibold text-red-700">Riwayat Perbaikan / Ticket</h2>
 
@@ -196,7 +252,7 @@
 
                                                     <div class="space-y-6">
                                                         <div>
-                                                            <p class="text-xs text-slate-500">Type Kerusakan</p>
+                                                            <p class="text-xs text-slate-500">Prioritas</p>
                                                             <span class="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-800">
                                                                 {{ $icon('fire', 'h-3.5 w-3.5') }} {{ $ticket['tipe'] }}
                                                             </span>
@@ -214,13 +270,13 @@
                                                         <p class="mt-1.5 min-h-[7rem] rounded-lg bg-[#e5e9f2] p-3 text-sm leading-snug text-slate-800">{{ $ticket['keluhan'] }}</p>
                                                     </div>
                                                     <div>
-                                                        <p class="text-xs text-slate-500">Perbaikan :</p>
+                                                        <p class="text-xs text-slate-500">{{ $ticket['status'] === 'Dibatalkan' ? 'Alasan Pembatalan :' : 'Catatan Teknisi :' }}</p>
                                                         <p class="mt-1.5 min-h-[7rem] rounded-lg bg-[#e5e9f2] p-3 text-sm leading-snug text-slate-800">{{ $ticket['perbaikan'] }}</p>
                                                     </div>
                                                 </div>
 
                                                 <div class="mt-5 flex items-center justify-between border-t border-slate-100 pt-3 text-[11px] text-slate-500">
-                                                    <span>{{ $ticket['dibuat'] }}</span>
+                                                    <span>Dibuat pada {{ $ticket['dibuat'] }}</span>
                                                     <span>Berakhir di {{ $ticket['selesai'] }}</span>
                                                 </div>
                                             </div>
@@ -233,8 +289,8 @@
                         </section>
                     @endforeach
 
-                    {{-- Tombol buat laporan --}}
-                    <a href="{{ $createUrl }}"
+                    {{-- Tombol buat laporan otomatis membawa parameter device_id yang sedang aktif --}}
+                    <a :href="'{{ $createUrl }}?device_id=' + currentDbId"
                        class="flex h-14 w-full items-center justify-center rounded-full bg-[#10254a] text-base font-bold text-white transition-colors hover:bg-[#0b1b3a] sm:h-16 sm:text-lg">
                         Buat Laporan / Ticket
                     </a>

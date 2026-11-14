@@ -1,15 +1,6 @@
 {{--
     Komponen Sidebar (beda menu untuk admin dan user)
     Lokasi    : resources/views/components/sidebar.blade.php
-
-    Pemakaian : <x-sidebar role="admin" active="dashboard" />
-                <x-sidebar role="user"  active="perangkat" />
-
-    Admin : dashboard | device | location | user | ticket | riwayat
-    User  : dashboard | perangkat | tiket | buat
-
-    Catatan   : butuh state Alpine `sidebarOpen` dari elemen induk (x-data).
-                Ganti href '#' dengan route kamu, mis. route('admin.devices.index').
 --}}
 @props(['role' => 'admin', 'active' => 'dashboard'])
 
@@ -17,7 +8,7 @@
     $icons = [
         'dashboard' => 'M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z',
         'device'    => 'M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z',
-        'location'  => 'M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0zM15 11a3 3 0 11-6 0 3 3 0 016 0z', // Icon Pin Lokasi
+        'location'  => 'M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0zM15 11a3 3 0 11-6 0 3 3 0 016 0z',
         'category'  => 'M7 7h.01M7 3h5l9 9-9 9-9-9V7a4 4 0 014-4z',
         'user'      => 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z',
         'ticket'    => 'M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z',
@@ -29,7 +20,7 @@
         'admin' => [
             ['key' => 'dashboard', 'label' => 'Dashboard',         'href' => route('admin.dashboard'), 'icon' => $icons['dashboard']],
             ['key' => 'device',    'label' => 'Kelola Device',     'href' => route('admin.device.index'), 'icon' => $icons['device']],
-            ['key' => 'location',  'label' => 'Kelola Lokasi',     'href' => route('admin.location.index'), 'icon' => $icons['location']], // Menu Baru
+            ['key' => 'location',  'label' => 'Kelola Lokasi',     'href' => route('admin.location.index'), 'icon' => $icons['location']],
             ['key' => 'category',  'label' => 'Kelola Kategori',   'href' => route('admin.categories.index'), 'icon' => $icons['category']],
             ['key' => 'user',      'label' => 'Kelola User',       'href' => route('admin.users.index'), 'icon' => $icons['user']],
             ['key' => 'ticket',    'label' => 'Kelola Ticket',     'href' => route('admin.tickets.index'), 'icon' => $icons['ticket']],
@@ -96,8 +87,12 @@
             <svg class="h-5 w-5" fill="currentColor" viewBox="0 0 24 24"><path d="M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm8-2h2v2h-2v-2zm4 0h4v2h-4v-2zm-4 4h2v4h-2v-4zm4 2h4v2h-4v-2z"/></svg>
         </div>
         <h4 class="text-base font-bold leading-tight">Scan<br>QR Perangkat</h4>
-        <p class="mt-2 text-[11px] leading-relaxed text-slate-300">Pindai kode QR untuk melihat informasi detail perangkat dan riwayat perbaikannya dengan mudah.</p>
-        <button type="button" @click="$dispatch('open-qr-scan'); sidebarOpen = false" class="mt-4 w-full rounded-md bg-white/15 py-2 text-xs font-medium transition-colors hover:bg-white/25">
+        <p class="mt-2 text-[11px] leading-relaxed text-slate-300">Pindai untuk melihat detail perangkat dan riwayat perbaikan</p>
+        <button
+            type="button"
+            onclick="window.openQrScanModal()"
+            class="mt-4 w-full cursor-pointer rounded-md bg-white/15 py-2 text-xs font-medium transition-colors hover:bg-white/25"
+        >
             Mulai Scan QR
         </button>
     </div>

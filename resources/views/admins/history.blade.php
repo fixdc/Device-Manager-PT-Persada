@@ -2,6 +2,10 @@
 
 @section('content')
 @php
+    // $records dikirim dari controller. Satu baris = satu tiket yang sudah ditangani.
+    // Kunci yang dipakai halaman ini:
+    //   id, ticketId, date, finishedAt, device, deviceCode, location, subject, complaint,
+    //   handling, status ('Normal/Berhasil' | 'Rusak'), priority, reporter, division, technician
     $detailUrl = route('admin.tickets.show', ['ticket' => '__ID__']);
     $adminName = auth()->user()->nama;
 
@@ -14,7 +18,6 @@
         'close'    => 'M6 18L18 6M6 6l12 12',
         'external' => 'M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14',
         'inbox'    => 'M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4',
-        'clip'     => 'M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13',
     ];
     $icon = fn ($key, $class = 'h-4 w-4') => new \Illuminate\Support\HtmlString(
         '<svg class="'.$class.'" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="'.$ic[$key].'"/></svg>'
@@ -41,7 +44,7 @@
         <x-sidebar role="admin" active="riwayat" />
 
         <div class="flex min-w-0 flex-1 flex-col">
-            <x-navbar name="Fikri" role="Admin" />
+            <x-navbar :name="$adminName" role="Admin" />
 
             <main class="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
 
@@ -94,15 +97,14 @@
                     </div>
 
                     <div x-show="filtered.length > 0" class="overflow-x-auto">
-                        <table class="w-full min-w-[1050px] border-collapse text-left">
+                        <table class="w-full min-w-[900px] border-collapse text-left">
                             <thead>
                                 <tr class="border-b border-slate-200 bg-[#f1f5f9] text-sm font-semibold text-slate-900">
                                     <th scope="col" class="px-5 py-4 text-center">No</th>
-                                    <th scope="col" class="px-5 py-4">ID Tiket</th>
-                                    <th scope="col" class="px-5 py-4">Tanggal Penyelesaian</th>
+                                    <th scope="col" class="whitespace-nowrap px-5 py-4">ID Tiket</th>
+                                    <th scope="col" class="whitespace-nowrap px-5 py-4">Tanggal Penyelesaian</th>
                                     <th scope="col" class="px-5 py-4">Perangkat</th>
                                     <th scope="col" class="px-5 py-4">Subjek</th>
-                                    <th scope="col" class="px-5 py-4">Tindakan</th>
                                     <th scope="col" class="px-5 py-4 text-center">Hasil Akhir</th>
                                     <th scope="col" class="px-5 py-4">Teknisi</th>
                                     <th scope="col" class="px-5 py-4 text-center">Aksi</th>
@@ -112,14 +114,14 @@
                                 <template x-for="(r, i) in pageRows" :key="r.id">
                                     <tr class="transition-colors hover:bg-slate-50/70">
                                         <td class="px-5 py-4 text-center" x-text="(page - 1) * perPage + i + 1"></td>
-                                        <td class="px-5 py-4">
-                                            <button type="button" @click="detail = r" x-text="r.id"
-                                                    class="rounded font-medium transition-colors hover:text-blue-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10254a]/40"></button>
+                                        <td class="whitespace-nowrap px-5 py-4">
+                                            {{-- Link ke halaman detail tiket --}}
+                                            <a :href="ticketHref(r)" x-text="r.id"
+                                               class="rounded font-medium text-[#10254a] transition-colors hover:text-blue-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10254a]/40"></a>
                                         </td>
                                         <td class="whitespace-nowrap px-5 py-4" x-text="fmt(r.finishedAt || r.date)"></td>
                                         <td class="px-5 py-4" x-text="r.device"></td>
                                         <td class="px-5 py-4" x-text="r.subject"></td>
-                                        <td class="max-w-[280px] px-5 py-4 text-slate-600" x-text="r.handling || '-'"></td>
                                         <td class="px-5 py-4 text-center">
                                             <span class="inline-block min-w-[5.5rem] rounded-md px-3 py-1.5 text-xs font-semibold" :class="statusStyle[r.status] || 'bg-slate-100 text-slate-700'" x-text="r.status"></span>
                                         </td>
@@ -169,7 +171,7 @@
                         <div class="min-w-0">
                             <div class="flex flex-wrap items-center gap-2.5">
                                 <h3 id="detail-title" class="text-xl font-bold text-slate-900 sm:text-2xl">Detail Kerusakan</h3>
-                                <span class="rounded-md px-2.5 py-1 text-xs font-semibold" :class="statusStyle[detail.status]" x-text="detail.status"></span>
+                                <span class="rounded-md px-2.5 py-1 text-xs font-semibold" :class="statusStyle[detail.status] || 'bg-slate-100 text-slate-700'" x-text="detail.status"></span>
                             </div>
                             <p class="mt-1 text-xs text-slate-500 sm:text-sm">
                                 <span class="font-semibold text-slate-700" x-text="detail.id"></span>
@@ -179,29 +181,19 @@
                         <button type="button" @click="detail = null" class="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label="Tutup">{{ $icon('close', 'h-5 w-5') }}</button>
                     </div>
 
-                    {{-- Isi --}}
-                    <div class="min-h-0 flex-1 space-y-5 overflow-y-auto p-5 sm:p-7">
+                    {{-- Isi: Keluhan di kiri atas, Tindakan di kanannya, lalu info lain --}}
+                    <div class="min-h-0 flex-1 overflow-y-auto p-5 sm:p-7">
                         <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <template x-for="item in detailFields(detail)" :key="item.label">
                                 <div class="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
                                     <dt class="text-[11px] font-medium text-slate-500" x-text="item.label"></dt>
-                                    <dd class="mt-1 text-sm font-semibold text-slate-900" x-text="item.value"></dd>
+                                    <dd class="mt-1 text-sm text-slate-900"
+                                        :class="item.long ? 'font-normal leading-relaxed text-slate-700' : 'font-semibold'"
+                                        x-text="item.value"></dd>
                                     <dd x-show="item.sub" class="mt-0.5 text-[11px] text-slate-500" x-text="item.sub"></dd>
                                 </div>
                             </template>
                         </dl>
-
-                        <div>
-                            <h4 class="mb-1.5 text-xs font-bold text-slate-800">Keluhan</h4>
-                            <p class="rounded-xl border border-slate-200/70 bg-slate-50 p-4 text-sm leading-relaxed text-slate-700" x-text="detail.complaint"></p>
-                        </div>
-
-                        <div>
-                            <h4 class="mb-1.5 text-xs font-bold text-slate-800">Penanganan / Perbaikan</h4>
-                            <p class="rounded-xl border border-slate-200/70 bg-slate-50 p-4 text-sm leading-relaxed"
-                               :class="detail.handling ? 'text-slate-700' : 'italic text-slate-400'"
-                               x-text="detail.handling || 'Belum ada catatan penanganan.'"></p>
-                        </div>
                     </div>
 
                     {{-- Aksi --}}
@@ -210,7 +202,7 @@
                         <button type="button" @click="exportDetail()" class="inline-flex items-center justify-center gap-2 rounded-lg border border-[#10254a] px-5 py-2.5 text-sm font-semibold text-[#10254a] hover:bg-slate-50">
                             {{ $icon('pdf') }} Export PDF
                         </button>
-                        <a :href="detailUrl.replace('__ID__', encodeURIComponent(detail.ticketId))" class="inline-flex items-center justify-center gap-2 rounded-lg bg-[#10254a] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#0b1b3a]">
+                        <a :href="ticketHref(detail)" class="inline-flex items-center justify-center gap-2 rounded-lg bg-[#10254a] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#0b1b3a]">
                             {{ $icon('external') }} Halaman Detail
                         </a>
                     </div>
@@ -253,7 +245,6 @@
                         <th class="border border-slate-400 px-2 py-1.5">Subjek</th>
                         <th class="border border-slate-400 px-2 py-1.5">Pelapor</th>
                         <th class="border border-slate-400 px-2 py-1.5">Teknisi</th>
-                        <th class="border border-slate-400 px-2 py-1.5">Tindakan</th>
                         <th class="border border-slate-400 px-2 py-1.5 text-center">Hasil Akhir</th>
                     </tr>
                 </thead>
@@ -261,13 +252,12 @@
                     <template x-for="(r, i) in filtered" :key="'p' + r.id">
                         <tr class="break-inside-avoid">
                             <td class="border border-slate-300 px-2 py-1.5 text-center" x-text="i + 1"></td>
-                            <td class="border border-slate-300 px-2 py-1.5 font-semibold" x-text="r.id"></td>
+                            <td class="whitespace-nowrap border border-slate-300 px-2 py-1.5 font-semibold" x-text="r.id"></td>
                             <td class="whitespace-nowrap border border-slate-300 px-2 py-1.5" x-text="fmt(r.finishedAt || r.date)"></td>
                             <td class="border border-slate-300 px-2 py-1.5" x-text="r.device"></td>
                             <td class="border border-slate-300 px-2 py-1.5" x-text="r.subject"></td>
                             <td class="border border-slate-300 px-2 py-1.5" x-text="r.reporter"></td>
                             <td class="border border-slate-300 px-2 py-1.5" x-text="r.technician || '-'"></td>
-                            <td class="border border-slate-300 px-2 py-1.5" x-text="r.handling || '-'"></td>
                             <td class="border border-slate-300 px-2 py-1.5 text-center font-semibold" x-text="r.status"></td>
                         </tr>
                     </template>
@@ -294,15 +284,16 @@
 
                     <div class="mb-4 flex items-center gap-3">
                         <span class="text-lg font-bold" x-text="printItem.id"></span>
-                        <span class="rounded px-2.5 py-0.5 text-xs font-semibold" :class="statusStyle[printItem.status]" x-text="printItem.status"></span>
+                        <span class="rounded px-2.5 py-0.5 text-xs font-semibold" :class="statusStyle[printItem.status] || 'bg-slate-100 text-slate-700'" x-text="printItem.status"></span>
                         <span class="text-sm text-slate-700" x-text="printItem.subject"></span>
                     </div>
 
-                    <table class="mb-5 w-full border-collapse text-left text-xs">
+                    {{-- Keluhan & Tindakan sudah ikut di tabel ini lewat detailFields() --}}
+                    <table class="w-full border-collapse text-left text-xs">
                         <tbody>
                             <template x-for="item in detailFields(printItem)" :key="'d' + item.label">
                                 <tr class="break-inside-avoid">
-                                    <th class="w-1/3 border border-slate-300 bg-slate-100 px-3 py-2 font-semibold" x-text="item.label"></th>
+                                    <th class="w-1/3 border border-slate-300 bg-slate-100 px-3 py-2 align-top font-semibold" x-text="item.label"></th>
                                     <td class="border border-slate-300 px-3 py-2">
                                         <span x-text="item.value"></span>
                                         <span x-show="item.sub" class="block text-[10px] text-slate-500" x-text="item.sub"></span>
@@ -311,15 +302,6 @@
                             </template>
                         </tbody>
                     </table>
-
-                    <div class="mb-4 break-inside-avoid">
-                        <h2 class="mb-1 text-xs font-bold">Keluhan</h2>
-                        <p class="rounded border border-slate-300 p-3 text-xs leading-relaxed" x-text="printItem.complaint"></p>
-                    </div>
-                    <div class="break-inside-avoid">
-                        <h2 class="mb-1 text-xs font-bold">Penanganan / Perbaikan</h2>
-                        <p class="rounded border border-slate-300 p-3 text-xs leading-relaxed" x-text="printItem.handling || 'Belum ada catatan penanganan.'"></p>
-                    </div>
                 </div>
             </template>
         </div>
@@ -362,6 +344,11 @@
                 this.$watch('status', () => this.page = 1);
             },
 
+            // ---------- Link ke halaman detail tiket ----------
+            ticketHref(r) {
+                return this.detailUrl.replace('__ID__', encodeURIComponent(r.ticketId));
+            },
+
             // ---------- Format ----------
             pad(n) { return String(n).padStart(2, '0'); },
             fmt(iso, withTime = true) {
@@ -388,7 +375,7 @@
                 return this.records.filter(r =>
                     (!this.period || r.date.startsWith(this.period)) &&
                     (!this.status || r.status === this.status) &&
-                    (!q || [r.id, r.device, r.deviceCode, r.subject, r.reporter, r.technician, r.handling].some(v => (v || '').toLowerCase().includes(q)))
+                    (!q || [r.id, r.device, r.deviceCode, r.subject, r.reporter, r.technician].some(v => (v || '').toLowerCase().includes(q)))
                 );
             },
             get totalPages() { return Math.max(1, Math.ceil(this.filtered.length / this.perPage)); },
@@ -402,16 +389,18 @@
                 return `Filter: Periode ${p ? p.label : 'semua'}, Status ${this.status || 'semua'}` + (this.search.trim() ? `, Kata kunci "${this.search.trim()}"` : '');
             },
 
+            // Urutan kartu di pop up: Keluhan (kiri atas), Tindakan (kanan atas), lalu info lainnya.
+            // Setiap label harus unik karena dipakai sebagai :key.
             detailFields(r) {
                 return [
-                    { label: 'Tanggal Penyelesaian', value: this.fmt(r.finishedAt || r.date) },
-                    { label: 'Perangkat', value: r.device, sub: `${r.deviceCode} · ${r.location}` },
-                    { label: 'Status', value: r.status },
-                    { label: 'Prioritas', value: r.priority },
-                    { label: 'Pelapor', value: r.reporter, sub: r.division },
-                    { label: 'Teknisi', value: r.technician || 'Belum ditugaskan' },
+                    { label: 'Keluhan / Kendala',    value: r.complaint || '-', long: true },
+                    { label: 'Tindakan',             value: r.handling || 'Belum ada catatan penanganan.', long: true },
+                    { label: 'Perangkat',            value: r.device, sub: `${r.deviceCode} · ${r.location}` },
+                    { label: 'Status',               value: r.status },
+                    { label: 'Prioritas',            value: r.priority },
+                    { label: 'Pelapor',              value: r.reporter, sub: r.division },
+                    { label: 'Teknisi',              value: r.technician || 'Belum ditugaskan' },
                     { label: 'Tanggal Penyelesaian', value: r.finishedAt ? this.fmt(r.finishedAt) : 'Belum selesai' },
-                    { label: 'Tindakan', value: r.handling || 'Belum ada catatan penanganan.' },
                 ];
             },
 

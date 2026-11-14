@@ -1,53 +1,337 @@
-{{--
-    Pop up "Scan QR Perangkat" (simulasi)
-    Lokasi  : resources/views/components/qr-scan-modal.blade.php
-    Pemakaian: <x-qr-scan-modal />   (cukup sekali per halaman, atau sekali di layouts/index.blade.php
-               supaya tombol "Mulai Scan QR" di sidebar jalan di semua halaman)
 
-    Dibuka lewat event: $dispatch('open-qr-scan')  (sudah dipasang di tombol sidebar)
+<div
+    id="qr-scan-modal-root"
+    x-data="qrScanModalComponent(@js(url('/device')))"
+    @keydown.escape.window="if (isOpen) closeModal()"
+    @open-camera-qr-scan.window="openModal()"
+    x-show="isOpen"
+    x-cloak
+    class="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-6 print:hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="qr-modal-title"
+>
+    {{-- Backdrop --}}
+    <div
+        x-show="isOpen"
+        x-transition.opacity
+        @click="closeModal()"
+        class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm"
+    ></div>
 
-    Nanti ganti viewfinder palsu ini dengan pemindai kamera sungguhan (mis. library html5-qrcode)
-    dan arahkan ke URL perangkat hasil pindaian.
---}}
-<div x-data="{ open: false, toastMsg: '', timer: null,
-               simulate() {
-                   this.open = false;
-                   this.toastMsg = 'QR terdeteksi: Laptop Acer (DEV-001)';
-                   clearTimeout(this.timer);
-                   this.timer = setTimeout(() => this.toastMsg = '', 3500);
-               } }"
-     @open-qr-scan.window="open = true"
-     @keydown.escape.window="open = false">
+    {{-- Dialog --}}
+    <div
+        x-show="isOpen"
+        x-transition:enter="transition ease-out duration-200"
+        x-transition:enter-start="opacity-0 scale-95 translate-y-2"
+        x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+        x-transition:leave="transition ease-in duration-150"
+        x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+        x-transition:leave-end="opacity-0 scale-95 translate-y-2"
+        class="relative z-10 flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+    >
+        {{-- Header --}}
+        <div class="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
+            <div>
+                <div class="flex items-center gap-2.5">
+                    <h3 id="qr-modal-title" class="text-lg font-bold text-slate-900">
+                        Scan QR Perangkat
+                    </h3>
 
-    <div x-show="open" x-cloak class="fixed inset-0 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="qr-scan-title">
-        <div x-show="open" x-transition.opacity @click="open = false" class="absolute inset-0 bg-slate-950/60"></div>
+                    <span
+                        class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                        :class="scanning ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'"
+                    >
+                        <span
+                            class="h-1.5 w-1.5 rounded-full"
+                            :class="scanning ? 'animate-ping bg-emerald-500' : 'bg-slate-400'"
+                        ></span>
 
-        <div x-show="open" x-transition class="relative w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl">
-            <button type="button" @click="open = false" class="absolute right-4 top-4 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label="Tutup">
-                <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-            </button>
+                        <span x-text="scanning ? 'Kamera Aktif' : 'Standby'"></span>
+                    </span>
+                </div>
 
-            <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-800">
-                <svg class="h-6 w-6" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm8-2h2v2h-2v-2zm4 0h4v2h-4v-2zm-4 4h2v4h-2v-4zm4 2h4v2h-4v-2z"/></svg>
+                <p class="mt-0.5 text-xs text-slate-500">
+                    Arahkan kamera ke stiker QR Code pada perangkat.
+                </p>
             </div>
-            <h3 id="qr-scan-title" class="mb-1 text-base font-bold text-slate-900">Scan QR Perangkat</h3>
-            <p class="mb-5 text-xs text-slate-500">Arahkan kamera ke stiker QR pada perangkat untuk melihat riwayatnya secara otomatis.</p>
 
-            <div class="relative mx-auto mb-5 flex h-48 w-48 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-blue-500 bg-slate-900/5">
-                <div class="relative flex h-36 w-36 items-center justify-center rounded-lg border border-blue-400/40">
-                    <div class="absolute h-0.5 w-full animate-pulse bg-blue-500"></div>
-                    <span class="font-mono text-[10px] text-blue-600">ARAHKAN KODE</span>
+            <button
+                type="button"
+                @click="closeModal()"
+                class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+                aria-label="Tutup"
+            >
+                ✕
+            </button>
+        </div>
+
+        {{-- Camera --}}
+        <div class="overflow-y-auto p-5 sm:p-6">
+            <div class="relative overflow-hidden rounded-xl border-2 border-dashed border-slate-300 bg-slate-900">
+                <div id="qr-modal-reader" class="w-full"></div>
+
+                {{-- Loading --}}
+                <div
+                    x-show="starting && !errorMsg"
+                    x-cloak
+                    class="flex min-h-[240px] flex-col items-center justify-center p-6 text-center text-white"
+                >
+                    <div class="mb-3 h-7 w-7 animate-spin rounded-full border-4 border-slate-500 border-t-white"></div>
+                    <p class="text-xs text-slate-300">Menyalakan kamera...</p>
+                </div>
+
+                {{-- Error --}}
+                <div
+                    x-show="errorMsg"
+                    x-cloak
+                    class="flex min-h-[240px] flex-col items-center justify-center p-6 text-center text-white"
+                >
+                    <p class="text-xs font-semibold" x-text="errorMsg"></p>
+
+                    <p class="mt-1 text-[11px] text-slate-300">
+                        Izinkan akses kamera di browser atau pilih gambar QR dari galeri.
+                    </p>
+
+                    <button
+                        type="button"
+                        @click="startCamera()"
+                        class="mt-3 rounded-lg bg-white px-3.5 py-1.5 text-xs font-bold text-[#10254a]"
+                    >
+                        Coba Lagi
+                    </button>
                 </div>
             </div>
 
-            <div class="flex gap-2">
-                <button type="button" @click="open = false" class="flex-1 rounded-lg py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button>
-                <button type="button" @click="simulate()" class="flex-1 rounded-lg bg-[#10254a] py-2.5 text-xs font-semibold text-white hover:bg-[#0b1b3a]">Simulasi Sukses</button>
+            {{-- Scan Success --}}
+            <div
+                x-show="detectedText"
+                x-cloak
+                class="mt-3.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800"
+            >
+                <p class="font-bold">QR Terdeteksi! Membuka halaman perangkat...</p>
+                <p class="mt-0.5 truncate font-mono text-[11px]" x-text="detectedText"></p>
             </div>
         </div>
-    </div>
 
-    <div x-show="toastMsg" x-cloak x-transition class="fixed bottom-5 right-5 z-[100] rounded-xl border border-slate-700 bg-[#10254a] px-4 py-3 text-sm font-medium text-white shadow-lg" role="status" aria-live="polite">
-        <span x-text="toastMsg"></span>
+        {{-- Footer --}}
+        <div class="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 bg-slate-50 px-5 py-3.5 sm:px-6">
+            <div class="flex flex-wrap items-center gap-2">
+                <button
+                    type="button"
+                    x-show="cameras.length > 1"
+                    @click="switchCamera()"
+                    class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+                >
+                    Ganti Kamera
+                </button>
+
+                <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#10254a] bg-white px-3 py-2 text-xs font-semibold text-[#10254a]">
+                    Upload Gambar QR
+
+                    <input
+                        type="file"
+                        accept="image/*"
+                        @change="scanFromFile($event)"
+                        class="hidden"
+                    >
+                </label>
+            </div>
+
+            <button
+                type="button"
+                @click="closeModal()"
+                class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700"
+            >
+                Tutup
+            </button>
+        </div>
     </div>
 </div>
+
+{{-- QR Scanner Library --}}
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+<script>
+    document.addEventListener('alpine:init', () => {
+
+        Alpine.data('qrScanModalComponent', (deviceBaseUrl) => ({
+            isOpen: false,
+            html5QrCode: null,
+            cameras: [],
+            currentCameraIndex: 0,
+            starting: false,
+            scanning: false,
+            errorMsg: '',
+            detectedText: '',
+            redirecting: false,
+
+            openModal() {
+                if (this.isOpen) return;
+
+                this.isOpen = true;
+                this.detectedText = '';
+                this.redirecting = false;
+                this.errorMsg = '';
+
+                this.$nextTick(() => this.startCamera());
+            },
+
+            async closeModal() {
+                this.isOpen = false;
+                await this.stopCamera();
+            },
+
+            async stopCamera() {
+                if (this.html5QrCode && this.scanning) {
+                    try {
+                        await this.html5QrCode.stop();
+                    } catch (error) {
+                        console.warn('Gagal menghentikan kamera:', error);
+                    }
+                }
+
+                this.scanning = false;
+                this.starting = false;
+            },
+
+            async startCamera() {
+                if (this.starting) return;
+
+                this.errorMsg = '';
+                this.starting = true;
+
+                try {
+                    if (typeof Html5Qrcode === 'undefined') {
+                        throw new Error('Library pemindai QR gagal dimuat.');
+                    }
+
+                    await this.stopCamera();
+
+                    if (!this.html5QrCode) {
+                        this.html5QrCode = new Html5Qrcode('qr-modal-reader');
+                    }
+
+                    if (this.cameras.length === 0) {
+                        this.cameras = await Html5Qrcode.getCameras();
+
+                        const backIndex = this.cameras.findIndex(cam =>
+                            /back|rear|environment/i.test(cam.label)
+                        );
+
+                        if (backIndex !== -1) {
+                            this.currentCameraIndex = backIndex;
+                        }
+                    }
+
+                    const cameraConfig = this.cameras.length > 0
+                        ? this.cameras[this.currentCameraIndex].id
+                        : { facingMode: 'environment' };
+
+                    await this.html5QrCode.start(
+                        cameraConfig,
+                        {
+                            fps: 10,
+                            qrbox: { width: 230, height: 230 },
+                            aspectRatio: 1.333334,
+                        },
+                        (decodedText) => this.handleScanSuccess(decodedText),
+                        () => {}
+                    );
+
+                    this.scanning = true;
+
+                } catch (err) {
+                    this.scanning = false;
+                    this.errorMsg = 'Tidak dapat mengakses kamera: ' + (err?.message || err);
+
+                } finally {
+                    this.starting = false;
+                }
+            },
+
+            async switchCamera() {
+                if (this.cameras.length <= 1 || this.starting) return;
+
+                this.currentCameraIndex =
+                    (this.currentCameraIndex + 1) % this.cameras.length;
+
+                await this.startCamera();
+            },
+
+            async scanFromFile(event) {
+                const file = event.target.files?.[0];
+
+                if (!file) return;
+
+                this.errorMsg = '';
+
+                try {
+                    if (typeof Html5Qrcode === 'undefined') {
+                        throw new Error('Library pemindai QR gagal dimuat.');
+                    }
+
+                    await this.stopCamera();
+
+                    if (!this.html5QrCode) {
+                        this.html5QrCode = new Html5Qrcode('qr-modal-reader');
+                    }
+
+                    const decodedText = await this.html5QrCode.scanFile(file, true);
+
+                    await this.handleScanSuccess(decodedText);
+
+                } catch (err) {
+                    this.errorMsg = 'QR Code tidak terbaca dari gambar tersebut.';
+
+                    if (this.isOpen) {
+                        await this.startCamera();
+                    }
+
+                } finally {
+                    event.target.value = '';
+                }
+            },
+
+            async handleScanSuccess(decodedText) {
+                if (this.redirecting) return;
+
+                this.redirecting = true;
+
+                const cleanText = (decodedText || '').trim();
+
+                this.detectedText = cleanText;
+
+                await this.stopCamera();
+
+                if (/^https?:\/\//i.test(cleanText)) {
+                    try {
+                        const scannedUrl = new URL(cleanText);
+
+                        if (scannedUrl.origin !== window.location.origin) {
+                            this.errorMsg = 'QR Code bukan berasal dari situs perangkat ini.';
+                            this.redirecting = false;
+                            return;
+                        }
+
+                        window.location.href = scannedUrl.href;
+                        return;
+
+                    } catch (error) {
+                        this.errorMsg = 'URL QR Code tidak valid.';
+                        this.redirecting = false;
+                        return;
+                    }
+                }
+
+                window.location.href =
+                    `${deviceBaseUrl}/${encodeURIComponent(cleanText)}`;
+            }
+        }));
+
+    });
+
+    window.openQrScanModal = function () {
+        window.dispatchEvent(new CustomEvent('open-camera-qr-scan'));
+    };
+</script>

@@ -24,54 +24,129 @@
     $statusStyle = $statusStyles[$ticket->status] ?? ['text' => 'text-slate-600', 'dot' => 'bg-slate-500'];
     $priorityLabel = $priorityLabels[$ticket->prioritas] ?? ucfirst($ticket->prioritas);
     $priorityLevel = $priorityLevels[$ticket->prioritas] ?? 'Prioritas '.ucfirst($ticket->prioritas);
+
+    $isCanceled = $ticket->status === 'canceled';
+    $stageNames = $isCanceled
+        ? ['Laporan dibuat', 'Dibatalkan']
+        : ['Laporan dibuat', 'Dikonfirmasi', 'Diproses', $ticket->status === 'failed' ? 'Gagal' : 'Selesai'];
+    $stageTotal = count($stageNames);
     $stageCurrent = match ($ticket->status) {
         'open' => 1,
-        'confirmed' => 2,
+        'confirmed', 'canceled' => 2,
         'process' => 3,
         default => 4,
     };
-    $stageNames = ['Laporan dibuat', 'Konfirmasi', 'Perbaikan', $statusLabel];
-    $stageTotal = count($stageNames);
+
     $device = $ticket->device;
     $reporter = $ticket->reporter;
     $backUrl = route('tickets.mine');
 
-    $stages = [
-        [
-            'no' => 1,
-            'state' => 'done',
-            'title' => 'Laporan dibuat',
-            'time' => $ticket->tanggal?->format('d/m/Y H:i') ?? '-',
-            'text' => $ticket->deskripsi ?? 'Tidak ada deskripsi laporan.',
-        ],
-    ];
-    if ($ticket->repairHistory !== null) {
-        $stages[] = [
-            'no' => 2,
-            'state' => 'done',
-            'title' => 'Riwayat perbaikan',
-            'time' => $ticket->repairHistory->tanggal_selesai?->format('d/m/Y H:i') ?? 'Tanggal belum dicatat',
-            'text' => $ticket->repairHistory->tindakan ?? 'Tidak ada catatan tindakan perbaikan.',
-        ];
-    } elseif ($ticket->status !== 'open') {
-        $stages[] = [
-            'no' => 2,
-            'state' => in_array($ticket->status, ['completed', 'canceled', 'failed'], true) ? 'done' : 'active',
-            'title' => 'Status: '.$statusLabel,
-            'time' => $ticket->updated_at?->format('d/m/Y H:i') ?? '-',
-            'text' => $ticket->catatan ?? 'Belum ada catatan penanganan.',
+    $ticket->loadMissing('images');
+    $resolvedPhotos = $ticket->images->isNotEmpty()
+        ? $ticket->images->map(function ($img) {
+            $path = $img->path ?? '';
+            if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+                return $path;
+            }
+            $cleanPath = ltrim(preg_replace('#^(public/|storage/)#', '', $path), '/');
+            return asset('storage/' . $cleanPath);
+        })
+        : collect($photoUrls ?? [])->map(function ($url) {
+            $parsedPath = parse_url($url, PHP_URL_PATH) ?: $url;
+            if (str_contains($parsedPath, '/storage/')) {
+                $cleanPath = ltrim(substr($parsedPath, strpos($parsedPath, '/storage/') + 9), '/');
+                return asset('storage/' . $cleanPath);
+            }
+            return $url;
+        });
+
+    $updatedTime = $ticket->updated_at?->format('d/m/Y H:i') ?? '-';
+    $finishedTime = $ticket->repairHistory?->tanggal_selesai?->format('d/m/Y H:i') ?? $updatedTime;
+
+    if ($isCanceled) {
+        $stages = [
+            [
+                'no' => 1,
+                'state' => 'done',
+                'title' => 'Laporan dibuat',
+                'time' => $ticket->tanggal?->format('d/m/Y H:i') ?? '-',
+                'text' => trim((string) $ticket->deskripsi) ?: 'Tidak ada deskripsi laporan.',
+            ],
+            [
+                'no' => 2,
+                'state' => 'canceled',
+                'title' => 'Dibatalkan',
+                'time' => $updatedTime,
+                'text' => trim((string) $ticket->catatan) ?: 'Tiket dibatalkan oleh admin tanpa catatan tambahan.',
+            ],
         ];
     } else {
-        $stages[] = [
-            'no' => 2,
-            'state' => 'pending',
-            'title' => 'Menunggu penanganan',
-            'time' => '-',
-            'text' => $ticket->catatan ?? 'Belum ada catatan penanganan.',
+        $stepIndex = match ($ticket->status) {
+            'open' => 1,
+            'confirmed' => 2,
+            'process' => 3,
+            default => 4,
+        };
+
+        $finalText = $ticket->repairHistory?->tindakan
+            ?: ($ticket->catatan ?: ($ticket->status === 'failed'
+                ? 'Perangkat dinyatakan rusak / tidak dapat diperbaiki.'
+                : 'Perbaikan perangkat telah selesai dilakukan.'));
+
+        $stages = [
+            [
+                'no' => 1,
+                'state' => 'done',
+                'title' => 'Laporan dibuat',
+                'time' => $ticket->tanggal?->format('d/m/Y H:i') ?? '-',
+                'text' => trim((string) $ticket->deskripsi) ?: 'Tidak ada deskripsi laporan.',
+            ],
+            [
+                'no' => 2,
+                'state' => $stepIndex > 2 ? 'done' : ($stepIndex === 2 ? 'active' : 'pending'),
+                'title' => 'Dikonfirmasi',
+                'time' => $stepIndex >= 2 ? $updatedTime : '-',
+                'text' => $stepIndex >= 2
+                    ? 'Laporan telah dikonfirmasi oleh ' . ($ticket->technician?->nama ?? 'Admin IT') . '.'
+                    : 'Menunggu konfirmasi dari tim IT / Admin.',
+            ],
+            [
+                'no' => 3,
+                'state' => $stepIndex > 3 ? 'done' : ($stepIndex === 3 ? 'active' : 'pending'),
+                'title' => 'Diproses',
+                'time' => $stepIndex >= 3 ? $updatedTime : '-',
+                'text' => $stepIndex >= 3
+                    ? ($ticket->status === 'process' && $ticket->catatan
+                        ? trim((string) $ticket->catatan)
+                        : 'Perangkat sedang dalam proses pemeriksaan dan perbaikan oleh teknisi.')
+                    : 'Menunggu proses penanganan dan perbaikan perangkat.',
+            ],
+            [
+                'no' => 4,
+                'state' => $stepIndex === 4 ? ($ticket->status === 'failed' ? 'failed' : 'done') : 'pending',
+                'title' => $ticket->status === 'failed' ? 'Gagal / Rusak' : 'Selesai',
+                'time' => $stepIndex === 4 ? $finishedTime : '-',
+                'text' => $stepIndex === 4
+                    ? trim((string) $finalText)
+                    : 'Menunggu penyelesaian perbaikan perangkat.',
+            ],
         ];
     }
-    $stageLabel = ['done' => 'SELESAI', 'active' => 'SEDANG BERJALAN', 'pending' => 'MENUNGGU'];
-    $stageBadge = ['done' => 'bg-emerald-100 text-emerald-700', 'active' => 'bg-[#10254a] text-white', 'pending' => 'bg-slate-200 text-slate-600'];
+
+    $stageLabel = [
+        'done' => 'SELESAI',
+        'active' => 'SEDANG BERJALAN',
+        'pending' => 'MENUNGGU',
+        'canceled' => 'DIBATALKAN',
+        'failed' => 'GAGAL',
+    ];
+    $stageBadge = [
+        'done' => 'bg-emerald-100 text-emerald-700',
+        'active' => 'bg-[#10254a] text-white',
+        'pending' => 'bg-slate-200 text-slate-500',
+        'canceled' => 'bg-rose-100 text-rose-700',
+        'failed' => 'bg-rose-100 text-rose-700',
+    ];
 
     $faqs = [
         ['q' => 'Bagaimana cara melaporkan kerusakan perangkat?',        'a' => 'Scan QR Code yang tersedia, kemudian isi formulir laporan dengan menjelaskan kendala yang dialami.'],
@@ -90,6 +165,7 @@
         'photo'    => 'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z',
         'download' => 'M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4',
         'check'    => 'M5 13l4 4L19 7',
+        'close'    => 'M6 18L18 6M6 6l12 12',
         'phone'    => 'M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z',
         'chat'     => 'M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z',
         'help'     => 'M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
@@ -168,12 +244,13 @@
 
                             <div class="shrink-0 rounded-xl border border-white/15 bg-white/10 p-4 md:w-64">
                                 <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wide text-slate-200">
-                                    <span>Tahap Penanganan</span><span class="h-2 w-2 rounded-full bg-amber-400"></span>
+                                    <span>Tahap Penanganan</span>
+                                    <span class="h-2 w-2 rounded-full {{ $isCanceled ? 'bg-rose-400' : 'bg-amber-400' }}"></span>
                                 </div>
                                 <p class="mt-1 text-xs font-bold">Tahap {{ $stageCurrent }} dari {{ $stageTotal }} ({{ $stageNames[$stageCurrent - 1] }})</p>
                                 <div class="mt-2.5 flex gap-1" role="progressbar" aria-valuemin="0" aria-valuemax="{{ $stageTotal }}" aria-valuenow="{{ $stageCurrent }}">
                                     @for ($i = 1; $i <= $stageTotal; $i++)
-                                        <span class="h-1.5 flex-1 rounded-full {{ $i <= $stageCurrent ? 'bg-amber-400' : 'bg-white/20' }}"></span>
+                                        <span class="h-1.5 flex-1 rounded-full {{ $i <= $stageCurrent ? ($isCanceled && $i === 2 ? 'bg-rose-400' : 'bg-amber-400') : 'bg-white/20' }}"></span>
                                     @endfor
                                 </div>
                                 <p class="mt-2 text-[10px] text-slate-300">Status tiket: {{ $statusLabel }}</p>
@@ -231,19 +308,19 @@
                                 <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-white">{{ $icon('info', 'h-3.5 w-3.5') }}</span>
                                 <div class="space-y-1">
                                     <h3 class="text-xs font-bold text-slate-800">Deskripsi Masalah</h3>
-                                    <p class="text-xs leading-relaxed text-slate-600">{{ $ticket->deskripsi ?? 'Tidak ada deskripsi laporan.' }}</p>
+                                    <p class="text-xs leading-relaxed text-slate-600">{{ trim((string) $ticket->deskripsi) ?: 'Tidak ada deskripsi laporan.' }}</p>
                                 </div>
                             </div>
 
                             <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                                <h3 class="text-xs font-bold text-slate-800">Catatan tiket</h3>
-                                <p class="mt-1 text-xs leading-relaxed text-slate-600">{{ $ticket->catatan ?? 'Belum ada catatan tambahan.' }}</p>
+                                <h3 class="text-xs font-bold text-slate-800">{{ $isCanceled ? 'Alasan Pembatalan' : 'Catatan tiket' }}</h3>
+                                <p class="mt-1 text-xs leading-relaxed text-slate-600">{{ trim((string) $ticket->catatan) ?: 'Belum ada catatan tambahan.' }}</p>
                             </div>
 
                             <div class="space-y-3">
                                 <div class="flex items-center gap-2 text-xs font-bold text-slate-800">{{ $icon('clip', 'h-4 w-4 text-slate-500') }} Foto Lampiran</div>
                                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                    @forelse ($photoUrls as $photoUrl)
+                                    @forelse ($resolvedPhotos as $photoUrl)
                                         <a href="{{ $photoUrl }}" target="_blank" rel="noopener noreferrer"
                                            class="group flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-3 transition-colors hover:border-slate-300 hover:bg-white">
                                             <span class="flex min-w-0 items-center gap-3">
@@ -269,29 +346,35 @@
 
                             <ol class="space-y-4 pt-1">
                                 @foreach ($stages as $stage)
-                                    <li class="relative flex items-start gap-4" {!! $stage['state'] === 'active' ? 'aria-current="step"' : '' !!}>
+                                    @php
+                                        $isPending = $stage['state'] === 'pending';
+                                        $isStopState = in_array($stage['state'], ['canceled', 'failed'], true);
+                                    @endphp
+                                    <li class="relative flex items-start gap-4 {{ $isPending ? 'opacity-60' : '' }}" {!! $stage['state'] === 'active' ? 'aria-current="step"' : '' !!}>
                                         @unless ($loop->last)
-                                            <span class="absolute bottom-[-16px] left-[15px] top-8 w-0.5 bg-slate-200" aria-hidden="true"></span>
+                                            <span class="absolute bottom-[-16px] left-[15px] top-8 w-0.5 {{ $stage['state'] === 'done' ? 'bg-emerald-300' : 'bg-slate-200' }}" aria-hidden="true"></span>
                                         @endunless
 
                                         {{-- Penanda tahap --}}
                                         @if ($stage['state'] === 'done')
                                             <span class="z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-emerald-500 bg-white text-emerald-600">{{ $icon('check', 'h-4 w-4') }}</span>
+                                        @elseif ($isStopState)
+                                            <span class="z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-rose-500 bg-rose-50 text-rose-600">{{ $icon('close', 'h-4 w-4') }}</span>
                                         @elseif ($stage['state'] === 'active')
                                             <span class="z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-[#10254a] bg-[#10254a]"><span class="h-2.5 w-2.5 rounded-full bg-white"></span></span>
                                         @else
-                                            <span class="z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-slate-300 bg-white"><span class="h-2 w-2 rounded-full bg-slate-300"></span></span>
+                                            <span class="z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-slate-300 bg-slate-100"><span class="h-2 w-2 rounded-full bg-slate-300"></span></span>
                                         @endif
 
-                                        <div class="flex-1 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                                        <div class="flex-1 rounded-xl border p-4 {{ $isStopState ? 'border-rose-200 bg-rose-50/60' : ($isPending ? 'border-slate-200/80 bg-slate-100/70' : 'border-slate-200 bg-slate-50') }}">
                                             <div class="flex flex-col justify-between gap-1 sm:flex-row sm:items-center">
                                                 <div class="flex flex-wrap items-center gap-2">
                                                     <span class="rounded px-2 py-0.5 text-[10px] font-bold {{ $stageBadge[$stage['state']] }}">TAHAP {{ $stage['no'] }} • {{ $stageLabel[$stage['state']] }}</span>
-                                                    <h3 class="text-xs font-bold text-slate-900">{{ $stage['title'] }}</h3>
+                                                    <h3 class="text-xs font-bold {{ $isStopState ? 'text-rose-800' : ($isPending ? 'text-slate-400' : 'text-slate-900') }}">{{ $stage['title'] }}</h3>
                                                 </div>
-                                                <span class="text-[11px] text-slate-400">{{ $stage['time'] }}</span>
+                                                <span class="text-[11px] {{ $isPending ? 'text-slate-400' : 'text-slate-500' }}">{{ $stage['time'] }}</span>
                                             </div>
-                                            <p class="mt-2 text-[11px] leading-relaxed {{ $stage['state'] === 'pending' ? 'text-slate-400' : 'text-slate-600' }}">{{ $stage['text'] }}</p>
+                                            <p class="mt-2 whitespace-pre-line text-[11px] leading-relaxed {{ $isStopState ? 'text-rose-700' : ($isPending ? 'text-slate-400' : 'text-slate-600') }}">{{ $stage['text'] }}</p>
                                         </div>
                                     </li>
                                 @endforeach
@@ -303,7 +386,7 @@
                     <div class="w-full space-y-6 lg:col-span-4">
 
                         {{-- Ringkasan tiket --}}
-                        <div class="{{ $card }} space-y-5">
+                        {{-- <div class="{{ $card }} space-y-5">
                             <div class="flex items-center justify-between">
                                 <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800">Ringkasan Tiket</h3>
                                 <span class="rounded bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600">PRIVAT</span>
@@ -333,7 +416,7 @@
                                     <span class="font-bold text-slate-900">{{ $ticket->technician?->nama ?? 'Belum ditugaskan' }}</span>
                                 </div>
                             </div>
-                        </div>
+                        </div> --}}
 
                         {{-- Pusat bantuan --}}
                         <div class="{{ $card }} space-y-4">

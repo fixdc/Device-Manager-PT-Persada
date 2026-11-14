@@ -34,16 +34,43 @@
     $inputClass = 'w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-700 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#10254a]';
 @endphp
 
-<div class="flex h-screen overflow-hidden bg-[#fafafa] text-slate-800">
+<div x-data="{ canceledModalOpen: false, canceledSearch: '' }"
+     @keydown.escape.window="canceledModalOpen = false"
+     class="flex h-screen overflow-hidden bg-[#fafafa] text-slate-800">
     <x-sidebar role="admin" active="ticket" />
 
     <div class="flex min-w-0 flex-1 flex-col">
         <x-navbar :name="auth()->user()->nama" role="Admin" />
 
         <main class="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
-            <div class="mb-6">
-                <h1 class="text-2xl font-bold text-slate-900 md:text-3xl">Ticket</h1>
-                <p class="mt-1 text-sm text-slate-600">Pantau dan kelola seluruh aktivitas perangkat serta penanganan kerusakan</p>
+            <div class="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                <div>
+                    <h1 class="text-2xl font-bold text-slate-900 md:text-3xl">Ticket</h1>
+                    <p class="mt-1 text-sm text-slate-600">Pantau dan kelola seluruh aktivitas perangkat serta penanganan kerusakan</p>
+                </div>
+
+                {{-- Tombol Tiket Dibatalkan & Buat Ticket --}}
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <button type="button"
+                            @click="canceledModalOpen = true"
+                            class="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 sm:text-sm">
+                        <svg class="h-4 w-4 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/>
+                        </svg>
+                        <span>Tiket Dibatalkan</span>
+                        <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-700">
+                            {{ number_format(($canceledTickets ?? collect())->count()) }}
+                        </span>
+                    </button>
+
+                    <a href="{{ route('admin.tickets.create') }}"
+                       class="inline-flex items-center gap-2 rounded-xl bg-[#10254a] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#0b1b3a] sm:text-sm">
+                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                        </svg>
+                        <span>Buat Ticket</span>
+                    </a>
+                </div>
             </div>
 
             @if (session('success'))
@@ -97,7 +124,7 @@
                     </label>
                 </div>
                 <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <p class="text-xs text-slate-500">Filter jenis laporan tidak tersedia karena kategori belum disimpan pada skema tiket.</p>
+                    <p class="text-xs text-slate-500">Menampilkan tiket aktif yang sedang menunggu maupun dalam proses penanganan.</p>
                     <div class="flex gap-2">
                         <a href="{{ route('admin.tickets.index') }}" class="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50">Reset</a>
                         <button type="submit" class="rounded-lg bg-[#10254a] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0b1b3a]">Terapkan Filter</button>
@@ -138,29 +165,31 @@
                             </thead>
                             <tbody class="divide-y divide-slate-100 text-sm">
                                 @foreach ($tickets as $ticket)
-                                    <tr class="transition-colors hover:bg-slate-50/70">
-                                        <td class="whitespace-nowrap px-5 py-4 font-bold text-slate-900">{{ $ticket->kode_ticket }}</td>
-                                        <td class="max-w-[260px] px-4 py-4 text-slate-700">{{ $ticket->judul }}</td>
-                                        <td class="px-4 py-4">
-                                            <div class="font-semibold text-slate-800">{{ $ticket->device?->nama_device ?? 'Perangkat tidak tersedia' }}</div>
-                                            <div class="mt-0.5 text-xs text-slate-500">{{ $ticket->device?->kode_device ?? '-' }}</div>
-                                        </td>
-                                        <td class="px-4 py-4 text-slate-700">{{ $ticket->reporter?->nama ?? '-' }}</td>
-                                        <td class="whitespace-nowrap px-4 py-4 font-semibold {{ $priorityClasses[$ticket->prioritas] ?? 'text-slate-600' }}">
-                                            {{ $priorityLabels[$ticket->prioritas] ?? $ticket->prioritas }}
-                                        </td>
-                                        <td class="whitespace-nowrap px-4 py-4">
-                                            <span class="inline-flex rounded-md px-2.5 py-1 text-xs font-semibold {{ $statusClasses[$ticket->status] ?? 'bg-slate-100 text-slate-700' }}">
-                                                {{ $statusLabels[$ticket->status] ?? $ticket->status }}
-                                            </span>
-                                        </td>
-                                        <td class="whitespace-nowrap px-4 py-4 text-slate-600">{{ $ticket->tanggal?->format('d M Y, H:i') ?? '-' }}</td>
-                                        <td class="whitespace-nowrap px-5 py-4 text-right">
-                                            <a href="{{ route('admin.tickets.show', $ticket) }}" class="inline-flex items-center gap-1.5 rounded-lg border border-[#10254a] px-3 py-1.5 text-xs font-semibold text-[#10254a] transition-colors hover:bg-slate-50">
-                                                Detail
-                                            </a>
-                                        </td>
-                                    </tr>
+                                    @if (!in_array($ticket->status, ['completed', 'failed', 'canceled']))
+                                        <tr class="transition-colors hover:bg-slate-50/70">
+                                            <td class="whitespace-nowrap px-5 py-4 font-bold text-slate-900">{{ $ticket->kode_ticket }}</td>
+                                            <td class="max-w-[260px] px-4 py-4 text-slate-700">{{ $ticket->judul }}</td>
+                                            <td class="px-4 py-4">
+                                                <div class="font-semibold text-slate-800">{{ $ticket->device?->nama_device ?? 'Perangkat tidak tersedia' }}</div>
+                                                <div class="mt-0.5 text-xs text-slate-500">{{ $ticket->device?->kode_device ?? '-' }}</div>
+                                            </td>
+                                            <td class="px-4 py-4 text-slate-700">{{ $ticket->reporter?->nama ?? '-' }}</td>
+                                            <td class="whitespace-nowrap px-4 py-4 font-semibold {{ $priorityClasses[$ticket->prioritas] ?? 'text-slate-600' }}">
+                                                {{ $priorityLabels[$ticket->prioritas] ?? $ticket->prioritas }}
+                                            </td>
+                                            <td class="whitespace-nowrap px-4 py-4">
+                                                <span class="inline-flex rounded-md px-2.5 py-1 text-xs font-semibold {{ $statusClasses[$ticket->status] ?? 'bg-slate-100 text-slate-700' }}">
+                                                    {{ $statusLabels[$ticket->status] ?? $ticket->status }}
+                                                </span>
+                                            </td>
+                                            <td class="whitespace-nowrap px-4 py-4 text-slate-600">{{ $ticket->tanggal?->format('d M Y, H:i') ?? '-' }}</td>
+                                            <td class="whitespace-nowrap px-5 py-4 text-right">
+                                                <a href="{{ route('admin.tickets.show', $ticket) }}" class="inline-flex items-center gap-1.5 rounded-lg border border-[#10254a] px-3 py-1.5 text-xs font-semibold text-[#10254a] transition-colors hover:bg-slate-50">
+                                                    Detail
+                                                </a>
+                                            </td>
+                                        </tr>
+                                    @endif
                                 @endforeach
                             </tbody>
                         </table>
@@ -171,6 +200,143 @@
                 @endif
             </div>
         </main>
+    </div>
+
+    {{-- ============ MODAL POP-UP TIKET DIBATALKAN ============ --}}
+    <div x-show="canceledModalOpen"
+         x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="canceled-tickets-title">
+
+        {{-- Backdrop --}}
+        <div x-show="canceledModalOpen"
+             x-transition.opacity
+             @click="canceledModalOpen = false"
+             class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"></div>
+
+        {{-- Dialog --}}
+        <div x-show="canceledModalOpen"
+             x-transition:enter="transition ease-out duration-200"
+             x-transition:enter-start="opacity-0 scale-95 translate-y-2"
+             x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+             x-transition:leave="transition ease-in duration-150"
+             x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+             x-transition:leave-end="opacity-0 scale-95 translate-y-2"
+             class="relative z-10 flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+
+            {{-- Header Modal --}}
+            <div class="flex flex-col justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:px-6">
+                <div>
+                    <div class="flex items-center gap-2.5">
+                        <h3 id="canceled-tickets-title" class="text-lg font-bold text-slate-900">Daftar Tiket Dibatalkan</h3>
+                        <span class="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700">
+                            {{ number_format(($canceledTickets ?? collect())->count()) }} tiket
+                        </span>
+                    </div>
+                    <p class="mt-0.5 text-xs text-slate-500">Riwayat tiket laporan kerusakan yang dibatalkan beserta alasannya.</p>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <input type="search"
+                           x-model="canceledSearch"
+                           placeholder="Cari kode, perangkat, pelapor..."
+                           class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700 focus:border-[#10254a] focus:bg-white focus:outline-none sm:w-56">
+                    <button type="button"
+                            @click="canceledModalOpen = false"
+                            class="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+                            aria-label="Tutup">
+                        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            {{-- Body Tabel Tiket Dibatalkan --}}
+            <div class="flex-1 overflow-y-auto">
+                @if (($canceledTickets ?? collect())->isEmpty())
+                    <div class="flex flex-col items-center justify-center p-12 text-center">
+                        <div class="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                            <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                        </div>
+                        <p class="text-sm font-bold text-slate-800">Belum ada tiket yang dibatalkan</p>
+                        <p class="mt-1 text-xs text-slate-400">Semua tiket yang dibatalkan akan tampil di daftar ini.</p>
+                    </div>
+                @else
+                    <div class="overflow-x-auto">
+                        <table class="w-full min-w-[820px] border-collapse text-left">
+                            <thead>
+                                <tr class="border-b border-slate-200 bg-[#f0f5fa] text-xs text-slate-800">
+                                    <th class="px-5 py-3.5 font-bold">Kode Tiket</th>
+                                    <th class="px-4 py-3.5 font-bold">Perangkat &amp; Judul</th>
+                                    <th class="px-4 py-3.5 font-bold">Pelapor</th>
+                                    <th class="px-4 py-3.5 font-bold">Dibatalkan Oleh</th>
+                                    <th class="px-4 py-3.5 font-bold">Alasan Pembatalan</th>
+                                    <th class="px-4 py-3.5 font-bold">Tanggal</th>
+                                    <th class="px-5 py-3.5 text-right font-bold">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 text-xs sm:text-sm">
+                                @foreach ($canceledTickets as $canceled)
+                                    @php
+                                        $searchIndex = strtolower(implode(' ', [
+                                            $canceled->kode_ticket,
+                                            $canceled->judul,
+                                            $canceled->device?->nama_device,
+                                            $canceled->device?->kode_device,
+                                            $canceled->reporter?->nama,
+                                            $canceled->technician?->nama,
+                                            $canceled->catatan,
+                                        ]));
+                                    @endphp
+                                    <tr x-show="!canceledSearch.trim() || @js($searchIndex).includes(canceledSearch.trim().toLowerCase())"
+                                        class="transition-colors hover:bg-slate-50/80">
+                                        <td class="whitespace-nowrap px-5 py-3.5 font-bold text-slate-900">
+                                            {{ $canceled->kode_ticket }}
+                                        </td>
+                                        <td class="px-4 py-3.5">
+                                            <div class="font-semibold text-slate-800">{{ $canceled->device?->nama_device ?? 'Perangkat tidak tersedia' }}</div>
+                                            <div class="mt-0.5 line-clamp-1 text-xs text-slate-500">{{ $canceled->judul }}</div>
+                                        </td>
+                                        <td class="whitespace-nowrap px-4 py-3.5 text-slate-700">
+                                            {{ $canceled->reporter?->nama ?? '-' }}
+                                        </td>
+                                        <td class="whitespace-nowrap px-4 py-3.5 font-medium text-slate-700">
+                                            {{ $canceled->technician?->nama ?? 'Admin' }}
+                                        </td>
+                                        <td class="max-w-[240px] px-4 py-3.5 text-xs text-slate-600">
+                                            <p class="line-clamp-2">{{ trim((string) $canceled->catatan) ?: 'Tidak ada alasan dicatat.' }}</p>
+                                        </td>
+                                        <td class="whitespace-nowrap px-4 py-3.5 text-xs text-slate-500">
+                                            {{ ($canceled->updated_at ?? $canceled->tanggal)?->format('d M Y, H:i') ?? '-' }}
+                                        </td>
+                                        <td class="whitespace-nowrap px-5 py-3.5 text-right">
+                                            <a href="{{ route('admin.tickets.show', $canceled) }}"
+                                               class="inline-flex items-center rounded-lg border border-[#10254a] px-3 py-1.5 text-xs font-semibold text-[#10254a] transition-colors hover:bg-slate-50">
+                                                Detail
+                                            </a>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </div>
+
+            {{-- Footer Modal --}}
+            <div class="flex items-center justify-end border-t border-slate-100 bg-slate-50 px-5 py-3 sm:px-6">
+                <button type="button"
+                        @click="canceledModalOpen = false"
+                        class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100">
+                    Tutup
+                </button>
+            </div>
+        </div>
     </div>
 </div>
 @endsection

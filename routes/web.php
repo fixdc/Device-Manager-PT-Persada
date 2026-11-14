@@ -6,6 +6,7 @@ use App\Http\Controllers\AdminTicketController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\DeviceController;
+use App\Http\Controllers\GlobalSearchController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\UserManagementController;
@@ -41,6 +42,20 @@ Route::middleware('guest')->group(function () {
 // ==========================================
 Route::middleware(['auth', 'auth.session'])->group(function (): void {
 
+    // Pengarah Create Ticket dari halaman publik (otomatis ke user atau admin)
+    Route::get('/report-device/{kode_device?}', function (Request $request, ?string $kode_device = null) {$params = $kode_device ? ['device' => $kode_device] : [];
+
+        return $request->user()->role === 'admin'
+            ? redirect()->route('admin.tickets.create', $params)
+            : redirect()->route('tickets.create', $params);
+    })->name('tickets.report.redirect');
+
+    // Create Ticket Routes (User)
+    Route::middleware('role:user')->group(function (): void {
+        Route::get('/create-ticket', [TicketController::class, 'create'])->name('tickets.create');
+        Route::post('/create-ticket', [TicketController::class, 'store'])->name('tickets.store');
+    });
+
     // Global Logout
     Route::post('/logout', [AuthController::class, 'destroy'])->name('logout');
 
@@ -63,8 +78,6 @@ Route::middleware(['auth', 'auth.session'])->group(function (): void {
             'userName' => $request->user()->nama,
         ]))->name('dashboard');
 
-        Route::get('/create-ticket', [TicketController::class, 'create'])->name('tickets.create');
-        Route::post('/create-ticket', [TicketController::class, 'store'])->name('tickets.store');
         Route::get('/mydevice', fn () => view('users.device'))->name('devices.mine');
         Route::get('/myticket', [TicketController::class, 'index'])->name('tickets.mine');
         Route::get('/detail-ticket/{ticket}', [TicketController::class, 'show'])
@@ -77,18 +90,24 @@ Route::middleware(['auth', 'auth.session'])->group(function (): void {
     // --------------------------------------
     Route::prefix('admin')->name('admin.')->middleware('role:admin')->group(function (): void {
 
+        // Global Search Admin
+        Route::get('/global-search', GlobalSearchController::class)->name('global-search');
+
         // Admin Dashboard & Laporan (Memanggil AdminController)
         Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
         Route::get('/history', [AdminTicketController::class, 'history'])->name('history.index');
 
         // Ticket Management
         Route::get('/ticket', [AdminTicketController::class, 'index'])->name('tickets.index');
+        Route::get('/ticket/create', [AdminTicketController::class, 'create'])->name('tickets.create');
+        Route::post('/ticket', [AdminTicketController::class, 'store'])->name('tickets.store');
         Route::get('/ticket/{ticket}', [AdminTicketController::class, 'show'])
             ->whereNumber('ticket')
             ->name('tickets.show');
         Route::patch('/ticket/{ticket}', [AdminTicketController::class, 'update'])
             ->whereNumber('ticket')
             ->name('tickets.update');
+
         // User Management (CRUD Lengkap API Resource)
         Route::apiResource('user', UserManagementController::class, [
             'names' => [

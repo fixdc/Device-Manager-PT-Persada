@@ -2,35 +2,117 @@
 
 @section('content')
 @php
-    /*
-     * DATA DUMMY (frontend only).
-     * Nanti ganti dengan data milik user yang login: $userName, $tickets, $activities.
-     */
-    $userName = auth()->user()->nama;
+    $user = auth()->user();
+    $userName = $user->nama;
 
-    $tickets = [
-        ['id' => '#TC-001', 'device' => 'PC Kantor',  'reporter' => 'Fikri', 'status' => 'Pending'],
-        ['id' => '#TC-002', 'device' => 'Printer',    'reporter' => 'Fikri', 'status' => 'Diproses'],
-        ['id' => '#TC-003', 'device' => 'AC Ruangan', 'reporter' => 'Fikri', 'status' => 'Selesai'],
-        ['id' => '#TC-004', 'device' => 'Laptop',     'reporter' => 'Fikri', 'status' => 'Pending'],
-        ['id' => '#TC-005', 'device' => 'Hp',         'reporter' => 'Fikri', 'status' => 'Diproses'],
+    // Ambil seluruh tiket yang dilaporkan oleh user yang sedang login
+    $userTickets = \App\Models\Ticket::with(['device', 'technician'])
+        ->where('id_user', $user->id)
+        ->orderByDesc('tanggal')
+        ->get();
+
+    $statusMap = [
+        'open'      => 'Pending',
+        'confirmed' => 'Pending',
+        'process'   => 'Diproses',
+        'completed' => 'Selesai',
+        'failed'    => 'Rusak',
+        'canceled'  => 'Dibatalkan',
     ];
 
-    $activities = [
-        ['tone' => 'amber',   'icon' => 'clipboard', 'title' => 'Teknisi Haikal telah memulai menangani tiket #TC-104 (Laptop Thinkpad T14)', 'sub' => 'Notifikasi perkembangan pengerjaan perangkat anda', 'time' => '16 jam yang lalu'],
-        ['tone' => 'emerald', 'icon' => 'doc',       'title' => 'Tiket #TC-098 (Printer Epson L3110) telah selesai diperbaiki',                'sub' => 'Perangkat siap diambil di ruang IT Support',         'time' => '2 jam yang lalu'],
-        ['tone' => 'sky',     'icon' => 'clock',     'title' => 'Tiket #TC-105 (AC Ruangan 204) berhasil disubmit & menunggu verifikasi',     'sub' => 'Menunggu penetapan teknisi',                         'time' => '7 jam yang lalu'],
-    ];
+    $ticketsUrl = \Illuminate\Support\Facades\Route::has('tickets.index')
+        ? route('tickets.index')
+        : (\Illuminate\Support\Facades\Route::has('user.tickets.index') ? route('user.tickets.index') : url('/tiket'));
 
-    // Halaman terkait (ganti dengan route kamu)
-    $detailUrl  = url('/tiket/detail');
-    $ticketsUrl = url('/tiket');
+    $resolveTicketUrl = function ($ticketId) use ($ticketsUrl) {
+        if (\Illuminate\Support\Facades\Route::has('tickets.show')) {
+            return route('tickets.show', $ticketId);
+        }
+        if (\Illuminate\Support\Facades\Route::has('user.tickets.show')) {
+            return route('user.tickets.show', $ticketId);
+        }
+        if (\Illuminate\Support\Facades\Route::has('ticket.show')) {
+            return route('ticket.show', $ticketId);
+        }
+        return $ticketsUrl;
+    };
+
+    $tickets = $userTickets->map(function ($t) use ($userName, $statusMap, $resolveTicketUrl) {
+        return [
+            'id'       => $t->kode_ticket,
+            'device'   => $t->device?->nama_device ?? 'Perangkat tidak tersedia',
+            'reporter' => $userName,
+            'status'   => $statusMap[$t->status] ?? 'Pending',
+            'catatan'  => $t->catatan,
+            'url'      => $resolveTicketUrl($t->id),
+        ];
+    })->values()->all();
+
+    // Pembaruan status terkini dari 5 tiket terbaru milik user
+    $activities = $userTickets->take(5)->map(function ($t) use ($resolveTicketUrl) {
+        $deviceName = $t->device?->nama_device ?? 'Perangkat';
+        $techName   = $t->technician?->nama ?? 'Admin';
+        $url        = $resolveTicketUrl($t->id);
+
+        return match ($t->status) {
+            'process' => [
+                'tone'  => 'amber',
+                'icon'  => 'clipboard',
+                'title' => "Teknisi {$techName} telah memulai menangani tiket {$t->kode_ticket} ({$deviceName})",
+                'sub'   => 'Notifikasi perkembangan pengerjaan perangkat anda',
+                'time'  => $t->updated_at?->diffForHumans() ?? '-',
+                'url'   => $url,
+            ],
+            'completed' => [
+                'tone'  => 'emerald',
+                'icon'  => 'doc',
+                'title' => "Tiket {$t->kode_ticket} ({$deviceName}) telah selesai diperbaiki",
+                'sub'   => $t->catatan ?: 'Perangkat telah selesai ditangani',
+                'time'  => $t->updated_at?->diffForHumans() ?? '-',
+                'url'   => $url,
+            ],
+            'failed' => [
+                'tone'  => 'rose',
+                'icon'  => 'doc',
+                'title' => "Tiket {$t->kode_ticket} ({$deviceName}) berstatus Rusak",
+                'sub'   => $t->catatan ?: 'Perangkat tidak dapat diperbaiki',
+                'time'  => $t->updated_at?->diffForHumans() ?? '-',
+                'url'   => $url,
+            ],
+            'canceled' => [
+                'tone'  => 'slate',
+                'icon'  => 'clock',
+                'title' => "Tiket {$t->kode_ticket} ({$deviceName}) dibatalkan",
+                'sub'   => $t->catatan ? 'Alasan: ' . $t->catatan : 'Tiket dibatalkan oleh admin',
+                'time'  => $t->updated_at?->diffForHumans() ?? '-',
+                'url'   => $url,
+            ],
+            'confirmed' => [
+                'tone'  => 'sky',
+                'icon'  => 'clock',
+                'title' => "Tiket {$t->kode_ticket} ({$deviceName}) telah dikonfirmasi",
+                'sub'   => 'Menunggu proses pengerjaan oleh teknisi',
+                'time'  => $t->updated_at?->diffForHumans() ?? '-',
+                'url'   => $url,
+            ],
+            default => [
+                'tone'  => 'sky',
+                'icon'  => 'clock',
+                'title' => "Tiket {$t->kode_ticket} ({$deviceName}) berhasil disubmit & menunggu verifikasi",
+                'sub'   => 'Menunggu penetapan teknisi',
+                'time'  => $t->tanggal?->diffForHumans() ?? '-',
+                'url'   => $url,
+            ],
+        };
+    })->values()->all();
 
     // Gaya per tone / status
     $toneStyle = [
         'amber'   => 'bg-amber-50 text-amber-500 ring-amber-50/60',
         'emerald' => 'bg-emerald-50 text-emerald-500 ring-emerald-50/60',
         'sky'     => 'bg-sky-50 text-sky-500 ring-sky-50/60',
+        'rose'    => 'bg-rose-50 text-rose-500 ring-rose-50/60',
+        'slate'   => 'bg-slate-100 text-slate-500 ring-slate-100/60',
     ];
 
     // Path ikon (Heroicons outline)
@@ -54,14 +136,14 @@
 
     // Kartu ringkasan: [label, jumlah, keterangan, ikon, warna ikon]
     $stats = [
-        ['Total Laporan Saya', count($tickets),      'Total laporan dibuat',        'monitor', null],
-        ['Tiket Pending',      $count('Pending'),    'Menunggu penanganan',         'clock',   'text-amber-500'],
-        ['Sedang Diperbaiki',  $count('Diproses'),   'Dalam proses perbaikan',      'cog',     'text-rose-500'],
-        ['Tiket Selesai',      $count('Selesai'),    'Perbaikan sudah selesai',     'check',   'text-emerald-500'],
+        ['Total Laporan Saya', count($tickets),    'Total laporan dibuat',    'monitor', null],
+        ['Tiket Pending',      $count('Pending'),  'Menunggu penanganan',     'clock',   'text-amber-500'],
+        ['Sedang Diperbaiki',  $count('Diproses'), 'Dalam proses perbaikan',  'cog',     'text-rose-500'],
+        ['Tiket Selesai',      $count('Selesai'),  'Perbaikan sudah selesai', 'check',   'text-emerald-500'],
     ];
 @endphp
 
-<div x-data="userDashboard(@js($tickets), @js($detailUrl))"
+<div x-data="userDashboard(@js($tickets))"
      @keydown.escape.window="sidebarOpen = false"
      class="relative flex h-screen overflow-hidden bg-[#fafafa] text-slate-800">
 
@@ -115,8 +197,8 @@
                     </div>
 
                     <div class="divide-y divide-slate-50 pt-1">
-                        @foreach ($activities as $activity)
-                            <a href="{{ $detailUrl }}" class="flex items-start justify-between gap-4 rounded-lg px-2 py-4 transition-colors hover:bg-slate-50/70">
+                        @forelse ($activities as $activity)
+                            <a href="{{ $activity['url'] }}" class="flex items-start justify-between gap-4 rounded-lg px-2 py-4 transition-colors hover:bg-slate-50/70">
                                 <div class="flex min-w-0 items-start gap-3.5">
                                     <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full ring-4 {{ $toneStyle[$activity['tone']] }}">{{ $icon($activity['icon'], 'h-5 w-5') }}</span>
                                     <span class="min-w-0">
@@ -126,7 +208,9 @@
                                 </div>
                                 <span class="shrink-0 whitespace-nowrap pt-0.5 text-right text-[11px] text-slate-400">{{ $activity['time'] }}</span>
                             </a>
-                        @endforeach
+                        @empty
+                            <div class="py-8 text-center text-xs text-slate-400">Belum ada aktivitas laporan terbaru.</div>
+                        @endforelse
                     </div>
                 </section>
 
@@ -150,6 +234,8 @@
                                 <option>Pending</option>
                                 <option>Diproses</option>
                                 <option>Selesai</option>
+                                <option>Rusak</option>
+                                <option>Dibatalkan</option>
                             </select>
                         </div>
                     </div>
@@ -175,15 +261,18 @@
                                     <template x-for="t in filtered" :key="t.id">
                                         <tr class="transition-colors hover:bg-slate-50/60">
                                             <td class="px-6 py-3.5">
-                                                <a :href="detailUrl" x-text="t.id" class="rounded font-medium text-slate-900 transition-colors hover:text-blue-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10254a]/40"></a>
+                                                <a :href="t.url" x-text="t.id" class="rounded font-medium text-slate-900 transition-colors hover:text-blue-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10254a]/40"></a>
                                             </td>
                                             <td class="px-6 py-3.5 text-slate-600" x-text="t.device"></td>
                                             <td class="px-6 py-3.5 text-slate-600" x-text="t.reporter"></td>
                                             <td class="px-6 py-3.5">
-                                                <span class="inline-flex items-center font-semibold" :class="statusStyle[t.status].text">
-                                                    <span class="mr-2 h-1.5 w-1.5 rounded-full" :class="statusStyle[t.status].dot"></span>
+                                                <span class="inline-flex items-center font-semibold" :class="(statusStyle[t.status] || statusStyle.Pending).text">
+                                                    <span class="mr-2 h-1.5 w-1.5 rounded-full" :class="(statusStyle[t.status] || statusStyle.Pending).dot"></span>
                                                     <span x-text="t.status"></span>
                                                 </span>
+                                                <p x-show="t.status === 'Dibatalkan' && t.catatan" class="mt-1 text-[11px] font-normal text-slate-500">
+                                                    Alasan: <span x-text="t.catatan"></span>
+                                                </p>
                                             </td>
                                         </tr>
                                     </template>
@@ -202,31 +291,29 @@
             </div>
         </main>
     </div>
-
-    {{-- Pop up scan QR (dibuka dari tombol "Mulai Scan QR" di sidebar) --}}
-    <x-qr-scan-modal />
 </div>
 
 <script>
     document.addEventListener('alpine:init', () => {
-        Alpine.data('userDashboard', (tickets, detailUrl) => ({
+        Alpine.data('userDashboard', (tickets) => ({
             sidebarOpen: false,
             tickets,
-            detailUrl,
             search: '',
             status: 'Semua',
 
             statusStyle: {
-                Pending:  { text: 'text-red-500',     dot: 'bg-red-500' },
-                Diproses: { text: 'text-amber-500',   dot: 'bg-amber-500' },
-                Selesai:  { text: 'text-emerald-500', dot: 'bg-emerald-500' },
+                Pending:    { text: 'text-amber-500',   dot: 'bg-amber-500' },
+                Diproses:   { text: 'text-indigo-500',  dot: 'bg-indigo-500' },
+                Selesai:    { text: 'text-emerald-500', dot: 'bg-emerald-500' },
+                Rusak:      { text: 'text-rose-500',    dot: 'bg-rose-500' },
+                Dibatalkan: { text: 'text-slate-500',   dot: 'bg-slate-400' },
             },
 
             get filtered() {
                 const q = this.search.trim().toLowerCase();
                 return this.tickets.filter(t =>
                     (this.status === 'Semua' || t.status === this.status) &&
-                    (!q || [t.id, t.device, t.reporter].some(v => (v || '').toLowerCase().includes(q)))
+                    (!q || [t.id, t.device, t.reporter, t.catatan].some(v => (v || '').toLowerCase().includes(q)))
                 );
             },
         }));

@@ -27,6 +27,14 @@
         'Process'   => 'bg-amber-100 text-amber-700',
         'Open'      => 'bg-slate-200 text-slate-600',
     ];
+
+    // URL tombol Buat Laporan / Ticket Kerusakan (menyesuaikan status login & role)
+    $deviceCode = $deviceData['kode'] ?? null;
+    $createTicketUrl = auth()->check()
+        ? (auth()->user()->role === 'admin'
+            ? route('admin.tickets.create', $deviceCode ? ['device' => $deviceCode] : [])
+            : route('tickets.create', $deviceCode ? ['device' => $deviceCode] : []))
+        : route('tickets.report.redirect', ['kode_device' => $deviceCode]);
 @endphp
 
 <div x-data="{ openTicket: null }" class="min-h-screen bg-[#fafafa] text-slate-800">
@@ -177,7 +185,7 @@
         </section>
 
         {{-- Tombol buat laporan --}}
-        <a href="{{ route('tickets.create') }}" class="mb-4 mt-6 flex h-14 w-full items-center justify-center rounded-full bg-[#10254a] text-base font-bold text-white transition-colors hover:bg-[#0b1b3a] sm:h-16 shadow-md">
+        <a href="{{ $createTicketUrl }}" class="mb-4 mt-6 flex h-14 w-full items-center justify-center rounded-full bg-[#10254a] text-base font-bold text-white transition-colors hover:bg-[#0b1b3a] sm:h-16 shadow-md">
             Buat Laporan / Ticket Kerusakan
         </a>
     </main>

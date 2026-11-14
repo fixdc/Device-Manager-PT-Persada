@@ -106,9 +106,10 @@ class TicketController extends Controller
     public function create(): View
     {
         $devices = Device::query()
+            ->with('category')
             ->where('id_user', Auth::id())
             ->orderBy('nama_device')
-            ->get(['id', 'kode_device', 'nama_device']);
+            ->get(['id', 'kode_device', 'nama_device', 'id_kategori']);
 
         return view('users.create-ticket', [
             'devices' => $devices,
@@ -140,7 +141,7 @@ class TicketController extends Controller
         try {
             $ticket = DB::transaction(function () use ($validated, $photo, $imageFilename, $imagePath): Ticket {
                 $ticket = Ticket::query()->create([
-                    'kode_ticket' => 'TKT-'.Str::upper((string) Str::ulid()),
+                    'kode_ticket' => $this->generateTicketCode(),
                     'id_device' => $validated['device_id'],
                     'id_user' => Auth::id(),
                     'judul' => $validated['title'],
@@ -152,6 +153,11 @@ class TicketController extends Controller
                     ][$validated['urgency']],
                     'tanggal' => now(),
                 ]);
+
+                // Ubah status perangkat menjadi 'perbaikan' karena ada tiket yang sedang berlangsung
+                Device::query()
+                    ->where('id', $validated['device_id'])
+                    ->update(['status' => 'perbaikan']);
 
                 if ($photo !== null && $imageFilename !== null && $imagePath !== null) {
                     $storedPath = Storage::disk('public')->putFileAs(
@@ -200,5 +206,25 @@ class TicketController extends Controller
         }
 
         return redirect()->to($redirect)->with('success', $message);
+    }
+
+    private function generateTicketCode(): string
+    {
+        $maxNumber = Ticket::query()
+            ->where('kode_ticket', 'like', 'TCK-%')
+            ->lockForUpdate()
+            ->pluck('kode_ticket')
+            ->map(function (string $code): int {
+                if (preg_match('/^TCK-(\d+)$/', $code, $matches) === 1) {
+                    return (int) $matches[1];
+                }
+
+                return 0;
+            })
+            ->max() ?? 0;
+
+        $nextNumber = max($maxNumber, (int) (Ticket::query()->max('id') ?? 0)) + 1;
+
+        return 'TCK-'.str_pad((string) $nextNumber, 3, '0', STR_PAD_LEFT);
     }
 }

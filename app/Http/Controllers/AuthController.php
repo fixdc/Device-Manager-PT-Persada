@@ -50,7 +50,9 @@ class AuthController extends Controller
         RateLimiter::clear($key);
         $request->session()->regenerate();
 
-        return $this->redirectForRole($request->user()->role);
+        $defaultUrl = route($request->user()->role === 'admin' ? 'admin.dashboard' : 'dashboard');
+
+        return redirect()->intended($defaultUrl);
     }
 
     public function destroy(Request $request): RedirectResponse

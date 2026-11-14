@@ -19,7 +19,8 @@
         @js(route('admin.device.store')), 
         @js(route('admin.device.update', ['device' => '__ID__'])), 
         @js(route('admin.device.destroy', ['device' => '__ID__'])), 
-        @js(csrf_token())
+        @js(csrf_token()),
+        @js(request('search', ''))
     )"
      @keydown.escape.window="modalOpen = false; detail = null; confirmTarget = null; sidebarOpen = false"
      class="relative flex h-screen overflow-hidden bg-[#fafafa] text-slate-800">
@@ -105,7 +106,10 @@
                     <span class="absolute inset-y-0 left-0 flex items-center pl-3">
                         <svg class="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                     </span>
-                    <input type="text" x-model="search" placeholder="Cari berdasarkan nama atau kode device..." class="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-4 text-sm placeholder-slate-400 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#10254a]">
+                    <input type="text" x-model="search" placeholder="Cari berdasarkan nama atau kode device..." class="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-9 text-sm placeholder-slate-400 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#10254a]">
+                    <button type="button" x-show="search.trim() !== ''" x-cloak @click="clearSearch()" class="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600" title="Hapus pencarian">
+                        {{ $icon('close', 'h-4 w-4') }}
+                    </button>
                 </div>
             </div>
 
@@ -532,10 +536,10 @@
 
 <script>
     document.addEventListener('alpine:init', () => {
-        Alpine.data('devicesPage', (initialDevices, categoriesList, storeUrl, updateUrlTpl, destroyUrlTpl, csrfToken) => ({
+        Alpine.data('devicesPage', (initialDevices, categoriesList, storeUrl, updateUrlTpl, destroyUrlTpl, csrfToken, initialSearch = '') => ({
             devices: initialDevices,
             categories: categoriesList,
-            search: '',
+            search: initialSearch || '',
             modalOpen: false,
             mode: 'add',
             form: { 
@@ -576,6 +580,15 @@
                 return this.devices.filter(d => d.nama.toLowerCase().includes(q) || d.kode.toLowerCase().includes(q));
             },
 
+            clearSearch() {
+                this.search = '';
+                const url = new URL(window.location.href);
+                if (url.searchParams.has('search')) {
+                    url.searchParams.delete('search');
+                    window.history.replaceState({}, '', url);
+                }
+            },
+
             count(status) {
                 if (status === 'total') return this.devices.length;
                 return this.devices.filter(d => d.status === status).length;
@@ -583,7 +596,7 @@
 
             // Fungsi Auto-Generate Kode (Format: Kategori3-Merek3-Random3)
             generateDeviceCode() {
-                if (this.mode === 'edit') return; // Jangan ubah kode saat mode edit agar tidak broken link QR
+                if (this.mode === 'edit') return;
 
                 let catCode = 'DEV';
                 if (this.form.id_kategori) {
@@ -598,7 +611,7 @@
                     brandCode = this.form.merek.replace(/[^a-zA-Z]/g, '').substring(0, 3).toUpperCase();
                 }
 
-                const randomNum = Math.floor(100 + Math.random() * 900); // 3 digit angka random
+                const randomNum = Math.floor(100 + Math.random() * 900);
 
                 this.form.kode_device = `${catCode}-${brandCode}-${randomNum}`;
             },

@@ -19,9 +19,40 @@
         'failed' => 'bg-rose-50 text-rose-700',
     ];
     $priorityLabels = ['rendah' => 'Rendah', 'sedang' => 'Sedang', 'tinggi' => 'Mendesak'];
-    $priorityClasses = ['rendah' => 'text-emerald-700', 'sedang' => 'text-amber-700', 'tinggi' => 'text-rose-700'];
+    $priorityClasses = [
+        'rendah' => 'bg-emerald-50 text-emerald-700',
+        'sedang' => 'bg-amber-50 text-amber-700',
+        'tinggi' => 'bg-rose-50 text-rose-700',
+    ];
     $card = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6';
     $inputClass = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#10254a]';
+    $isFinalStatus = in_array($ticket->status, ['completed', 'failed', 'canceled']);
+
+    // Resolve foto dari relasi images maupun variabel $photos agar domain selalu sesuai host aktif
+    $ticket->loadMissing('images');
+    $resolvedPhotos = $ticket->images->isNotEmpty()
+        ? $ticket->images->map(function ($img) {
+            $path = $img->path ?? '';
+            if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+                return $path;
+            }
+            $cleanPath = ltrim(preg_replace('#^(public/|storage/)#', '', $path), '/');
+            return asset('storage/' . $cleanPath);
+        })
+        : collect($photos ?? [])->map(function ($photo) {
+            $url = is_array($photo) ? ($photo['url'] ?? '') : $photo;
+            $parsedPath = parse_url($url, PHP_URL_PATH) ?: $url;
+            if (str_contains($parsedPath, '/storage/')) {
+                $cleanPath = ltrim(substr($parsedPath, strpos($parsedPath, '/storage/') + 9), '/');
+                return asset('storage/' . $cleanPath);
+            }
+            return $url;
+        })->filter();
+
+    // Teks catatan tanpa spasi/baris baru di awal agar tidak muncul jarak kosong di atas
+    $noteText = $ticket->status === 'canceled'
+        ? trim((string) ($ticket->catatan ?: 'Tidak ada alasan pembatalan yang dicatat.'))
+        : trim((string) ($ticket->repairHistory?->tindakan ?: ($ticket->catatan ?: 'Belum ada ringkasan tindakan perbaikan.')));
 @endphp
 
 <div class="flex h-screen overflow-hidden bg-[#fafafa] text-slate-800">
@@ -58,18 +89,18 @@
                         <h1 class="text-xl font-extrabold tracking-tight text-[#10254a] sm:text-2xl lg:text-3xl">Detail Laporan Kerusakan</h1>
                         <p class="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500 sm:text-sm">Informasi laporan dan pembaruan penanganan tiket dari database.</p>
                     </div>
-                    <div class="flex shrink-0 flex-wrap items-center gap-3">
-                        <div class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm">
+                    <div class="flex shrink-0 items-stretch gap-3">
+                        <div class="flex min-w-[145px] flex-col justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
                             <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Status Saat Ini</div>
-                            <span class="mt-1 inline-flex rounded-md px-2.5 py-1 text-xs font-bold {{ $statusClasses[$ticket->status] ?? 'bg-slate-100 text-slate-700' }}">
+                            <span class="mt-1.5 inline-flex w-fit items-center rounded-md px-2.5 py-1 text-xs font-bold {{ $statusClasses[$ticket->status] ?? 'bg-slate-100 text-slate-700' }}">
                                 {{ $statusLabels[$ticket->status] ?? $ticket->status }}
                             </span>
                         </div>
-                        <div class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm">
+                        <div class="flex flex-col justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
                             <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Prioritas</div>
-                            <div class="mt-1 text-xs font-bold {{ $priorityClasses[$ticket->prioritas] ?? 'text-slate-700' }}">
+                            <span class="mt-1.5 inline-flex w-fit items-center rounded-md px-2.5 py-1 text-xs font-bold {{ $priorityClasses[$ticket->prioritas] ?? 'bg-slate-100 text-slate-700' }}">
                                 {{ $priorityLabels[$ticket->prioritas] ?? $ticket->prioritas }}
-                            </div>
+                            </span>
                         </div>
                     </div>
                 </section>
@@ -88,7 +119,7 @@
                                 </div>
                                 <div class="rounded-xl border border-white/15 bg-white/10 p-4 sm:min-w-52">
                                     <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-300">Admin Penanggung Jawab</div>
-                                    <div class="mt-1 text-sm font-bold">{{ $ticket->technician?->nama ?? 'Belum disetujui' }}</div>
+                                    <div class="mt-1 text-sm font-bold">{{ $ticket->technician?->nama ?? ($ticket->status === 'canceled' ? 'Dibatalkan' : 'Belum disetujui') }}</div>
                                 </div>
                             </div>
                         </section>
@@ -121,16 +152,14 @@
                             <div>
                                 <h3 class="text-base font-bold tracking-tight text-slate-900 sm:text-lg">Isi Laporan / Keluhan</h3>
                                 <p class="mt-1 text-xs text-slate-500">Subjek: <span class="font-semibold text-slate-700">{{ $ticket->judul }}</span></p>
-                                <p class="mt-3 whitespace-pre-line rounded-xl border border-slate-200/70 bg-slate-50 p-4 text-sm leading-relaxed text-slate-700">{{ $ticket->deskripsi ?: 'Tidak ada deskripsi yang dicatat.' }}</p>
+                                <p class="mt-3 whitespace-pre-line rounded-xl border border-slate-200/70 bg-slate-50 p-4 text-sm leading-relaxed text-slate-700">{{ trim((string) $ticket->deskripsi) ?: 'Tidak ada deskripsi yang dicatat.' }}</p>
                             </div>
 
                             <div>
-                                <h3 class="text-sm font-bold text-slate-900">Catatan Penanganan</h3>
-                                <p class="mt-2 whitespace-pre-line rounded-xl border border-slate-200/70 bg-slate-50 p-4 text-sm leading-relaxed text-slate-700">{{ $ticket->catatan ?: 'Belum ada catatan penanganan.' }}</p>
-                            </div>
-                            <div>
-                                <h3 class="text-sm font-bold text-slate-900">Riwayat Perbaikan</h3>
-                                <p class="mt-2 whitespace-pre-line rounded-xl border border-slate-200/70 bg-slate-50 p-4 text-sm leading-relaxed text-slate-700">{{ $ticket->repairHistory?->tindakan ?: 'Belum ada ringkasan tindakan perbaikan.' }}</p>
+                                <h3 class="text-sm font-bold text-slate-900">
+                                    {{ $ticket->status === 'canceled' ? 'Alasan Pembatalan' : 'Catatan Teknisi' }}
+                                </h3>
+                                <p class="mt-2 whitespace-pre-line rounded-xl border border-slate-200/70 bg-slate-50 p-4 text-sm leading-relaxed text-slate-700">{{ $noteText }}</p>
                                 @if ($ticket->repairHistory?->tanggal_selesai)
                                     <p class="mt-2 text-xs text-slate-500">Hasil akhir dicatat pada {{ $ticket->repairHistory->tanggal_selesai->format('d M Y, H:i') }}</p>
                                 @endif
@@ -138,13 +167,13 @@
 
                             <div>
                                 <h3 class="text-sm font-bold text-slate-900">Foto Tiket</h3>
-                                @if ($photos->isEmpty())
+                                @if ($resolvedPhotos->isEmpty())
                                     <p class="mt-2 text-xs text-slate-500">Tidak ada foto pendukung.</p>
                                 @else
                                     <div class="mt-3 flex flex-wrap gap-3">
-                                        @foreach ($photos as $photo)
-                                            <a href="{{ $photo['url'] }}" target="_blank" rel="noopener" class="block overflow-hidden rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#10254a]">
-                                                <img src="{{ $photo['url'] }}" alt="Foto tiket {{ $ticket->kode_ticket }}" class="h-32 w-40 object-cover">
+                                        @foreach ($resolvedPhotos as $photoUrl)
+                                            <a href="{{ $photoUrl }}" target="_blank" rel="noopener" class="block overflow-hidden rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#10254a]">
+                                                <img src="{{ $photoUrl }}" alt="Foto tiket {{ $ticket->kode_ticket }}" class="h-32 w-40 object-cover">
                                             </a>
                                         @endforeach
                                     </div>
@@ -156,39 +185,62 @@
                     <aside class="w-full space-y-6 lg:col-span-4">
                         <section class="{{ $card }}">
                             <h3 class="text-sm font-bold tracking-wide text-slate-900">PENANGGUNG JAWAB</h3>
-                            <p class="mt-1 text-xs leading-relaxed text-slate-500">Admin yang menyetujui tiket menjadi penanggung jawab penanganannya.</p>
+                            <p class="mt-1 text-xs leading-relaxed text-slate-500">
+                                {{ $ticket->status === 'canceled' ? 'Admin yang menangani atau membatalkan tiket ini.' : 'Admin yang menyetujui tiket menjadi penanggung jawab penanganannya.' }}
+                            </p>
                             <div class="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm font-semibold text-slate-800">
-                                {{ $ticket->technician?->nama ?? 'Menunggu persetujuan tiket' }}
+                                {{ $ticket->technician?->nama ?? ($ticket->status === 'canceled' ? 'Dibatalkan' : 'Menunggu persetujuan tiket') }}
                             </div>
                         </section>
 
                         <section class="{{ $card }}">
-                            <h3 class="text-sm font-bold tracking-wide text-slate-900">PERBARUI TIKET</h3>
-                            <p class="mt-1 text-xs leading-relaxed text-slate-500">Ikuti tahapan persetujuan, penanganan, dan hasil akhir tiket.</p>
-                            <form x-data="{ status: @js(old('status', $ticket->status)) }" action="{{ route('admin.tickets.update', $ticket) }}" method="POST" class="mt-4 space-y-4">
-                                @csrf
-                                @method('PATCH')
-                                <div>
-                                    <label for="status" class="mb-1.5 block text-xs font-semibold text-slate-700">Status Tiket</label>
-                                    <select id="status" name="status" x-model="status" required class="{{ $inputClass }}">
-                                        @foreach ($availableStatuses as $value => $label)
-                                            <option value="{{ $value }}" @selected(old('status', $ticket->status) === $value)>{{ $label }}</option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                                <div>
-                                    <div class="mb-1.5 flex items-center justify-between">
-                                        <label for="catatan" class="block text-xs font-semibold text-slate-700">Catatan Penanganan</label>
-                                        <span class="text-[10px] text-slate-400">Maksimal 1000 karakter</span>
+                            <h3 class="text-sm font-bold tracking-wide text-slate-900">
+                                {{ $isFinalStatus ? 'STATUS TIKET FINAL' : 'PERBARUI TIKET' }}
+                            </h3>
+                            @if ($isFinalStatus)
+                                <p class="mt-1 text-xs leading-relaxed text-slate-500">
+                                    @if ($ticket->status === 'canceled')
+                                        Tiket ini telah dibatalkan. Alasan pembatalan dapat dilihat oleh pelapor pada halaman tiket mereka.
+                                    @else
+                                        Tiket ini sudah selesai ditangani dan datanya telah masuk ke riwayat kerusakan sehingga tidak dapat diubah lagi.
+                                    @endif
+                                </p>
+                                <div class="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
+                                    <div class="font-semibold text-slate-800">
+                                        {{ $ticket->status === 'canceled' ? 'Alasan Pembatalan:' : 'Catatan Teknisi:' }}
                                     </div>
-                                    <textarea id="catatan" name="catatan" rows="6" maxlength="1000" :required="status === 'completed' || status === 'failed'" placeholder="Tuliskan hasil pemeriksaan atau tindakan perbaikan..." class="{{ $inputClass }}">{{ old('catatan', $ticket->catatan) }}</textarea>
-                                    <p x-show="status === 'completed' || status === 'failed'" x-cloak class="mt-1.5 text-xs font-medium text-rose-700">Catatan wajib diisi untuk hasil akhir.</p>
+                                    <p class="mt-1.5 whitespace-pre-line leading-relaxed">{{ trim((string) $ticket->catatan) ?: '-' }}</p>
                                 </div>
-                                <div class="flex flex-col gap-2 sm:flex-row">
-                                    <a href="{{ route('admin.tickets.index') }}" class="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-center text-xs font-bold text-slate-700 transition-colors hover:bg-slate-50">Batal</a>
-                                    <button type="submit" class="w-full rounded-lg bg-[#10254a] px-3 py-2.5 text-center text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#0b1b3a]">Simpan Perubahan</button>
-                                </div>
-                            </form>
+                            @else
+                                <p class="mt-1 text-xs leading-relaxed text-slate-500">Ikuti tahapan persetujuan, penanganan, dan hasil akhir tiket.</p>
+                                <form x-data="{ status: @js(old('status', $ticket->status)) }" action="{{ route('admin.tickets.update', $ticket) }}" method="POST" class="mt-4 space-y-4">
+                                    @csrf
+                                    @method('PATCH')
+                                    <div>
+                                        <label for="status" class="mb-1.5 block text-xs font-semibold text-slate-700">Status Tiket</label>
+                                        <select id="status" name="status" x-model="status" required class="{{ $inputClass }}">
+                                            @foreach ($availableStatuses as $value => $label)
+                                                <option value="{{ $value }}" @selected(old('status', $ticket->status) === $value)>{{ $label }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                    <div x-show="['completed', 'failed', 'canceled'].includes(status)" x-cloak>
+                                        <div class="mb-1.5 flex items-center justify-between">
+                                            <label for="catatan" class="block text-xs font-semibold text-slate-700" x-text="status === 'canceled' ? 'Alasan Pembatalan' : 'Catatan Penanganan'">Catatan Penanganan</label>
+                                            <span class="text-[10px] text-slate-400">Maksimal 1000 karakter</span>
+                                        </div>
+                                        <textarea id="catatan" name="catatan" rows="6" maxlength="1000"
+                                                  :required="['completed', 'failed', 'canceled'].includes(status)"
+                                                  :placeholder="status === 'canceled' ? 'Tuliskan alasan pembatalan tiket untuk diketahui pelapor...' : 'Tuliskan hasil pemeriksaan atau tindakan perbaikan...'"
+                                                  class="{{ $inputClass }}">{{ old('catatan', $ticket->catatan) }}</textarea>
+                                        <p x-show="['completed', 'failed', 'canceled'].includes(status)" x-cloak class="mt-1.5 text-xs font-medium text-rose-700" x-text="status === 'canceled' ? 'Alasan pembatalan wajib diisi untuk diinformasikan ke pelapor.' : 'Catatan wajib diisi untuk hasil akhir.'"></p>
+                                    </div>
+                                    <div class="flex flex-col gap-2 sm:flex-row">
+                                        <a href="{{ route('admin.tickets.index') }}" class="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-center text-xs font-bold text-slate-700 transition-colors hover:bg-slate-50">Batal</a>
+                                        <button type="submit" class="w-full rounded-lg bg-[#10254a] px-3 py-2.5 text-center text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#0b1b3a]">Simpan Perubahan</button>
+                                    </div>
+                                </form>
+                            @endif
                         </section>
                     </aside>
                 </div>

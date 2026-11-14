@@ -24,5 +24,7 @@
 </head>
 <body class="antialiased">
     @yield('content')
+
+    <x-qr-scan-modal />
 </body>
 </html>
