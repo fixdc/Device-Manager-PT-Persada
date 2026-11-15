@@ -10,7 +10,7 @@
         'users'   => 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z',
         'ticket'  => 'M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z',
         'clock'   => 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z',
-        'wrench'  => 'M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z',
+        'wrench'  => 'M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6.6 6.6 0 017.94-7.94l-3.76 3.76z',
         'plus'    => 'M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z',
         'userAdd' => 'M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z',
         'arrow'   => 'M14 5l7 7m0 0l-7 7m7-7H3',
@@ -26,11 +26,11 @@
         ['Sedang Diperbaiki', $tiketProses ?? 0,    'Tiket dalam proses perbaikan', 'wrench'],
     ];
 
-    // Donut kondisi perangkat dari Database
+    // Donut kondisi perangkat dari Database (warna kontras tinggi)
     $kondisi = [
-        ['label' => 'Baik',      'value' => $kondisiBaik ?? 0,      'color' => '#e6edf5'],
-        ['label' => 'Perbaikan', 'value' => $kondisiPerbaikan ?? 0, 'color' => '#66779b'],
-        ['label' => 'Rusak',     'value' => $kondisiRusak ?? 0,     'color' => '#10254a'],
+        ['label' => 'Baik',      'value' => $kondisiBaik ?? 0,      'color' => '#10b981'],
+        ['label' => 'Perbaikan', 'value' => $kondisiPerbaikan ?? 0, 'color' => '#f59e0b'],
+        ['label' => 'Rusak',     'value' => $kondisiRusak ?? 0,     'color' => '#e11d48'],
     ];
     $kondisiTotal = collect($kondisi)->sum('value');
     $circ = 2 * pi() * 40;
@@ -98,7 +98,7 @@
             {{-- Judul --}}
             <div class="mb-5">
                 <h1 class="text-2xl font-bold text-slate-900 md:text-3xl">Selamat Datang, {{ $adminName }}</h1>
-                <p class="mt-1 text-sm text-slate-600 md:text-base">Pantau dan kelola seluruh aktivitas perangkat serta penanganan kerusakan</p>
+                <p class="mt-1 text-sm text-slate-600 md:text-sm">Pantau dan kelola seluruh aktivitas perangkat serta penanganan kerusakan</p>
             </div>
 
             {{-- ============ KARTU STATISTIK ============ --}}
@@ -124,85 +124,112 @@
             <div class="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
 
                 {{-- Kondisi Perangkat (donut) --}}
-                <section class="rounded-lg bg-white p-5 shadow-sm">
+                <section class="rounded-lg border border-slate-100 bg-white p-5 shadow-sm">
                     <div class="flex items-center justify-between gap-3">
                         <h2 class="text-base font-semibold text-slate-900">Kondisi Perangkat</h2>
                     </div>
 
                     <div class="mt-3 flex justify-center">
                         <svg viewBox="0 0 100 100" class="h-40 w-40" role="img" aria-label="Diagram kondisi perangkat">
-                            @php $acc = 0; @endphp
+                            {{-- Garis outline tipis luar & dalam donut --}}
+                            <circle cx="50" cy="50" r="47.2" fill="none" stroke="#e2e8f0" stroke-width="0.6"/>
+                            <circle cx="50" cy="50" r="32.8" fill="none" stroke="#e2e8f0" stroke-width="0.6"/>
+
+                            @php
+                                $acc = 0;
+                                $activeSegments = collect($kondisi)->filter(fn ($k) => $k['value'] > 0)->count();
+                                $gap = $activeSegments > 1 ? 1.5 : 0;
+                            @endphp
                             @if($kondisiTotal > 0)
                                 @foreach ($kondisi as $k)
                                     @php $len = ($k['value'] / $kondisiTotal) * $circ; @endphp
                                     @if ($len > 0)
+                                        @php $drawLen = max(0.5, $len - $gap); @endphp
                                         <circle cx="50" cy="50" r="40" fill="none" stroke="{{ $k['color'] }}" stroke-width="14"
-                                                stroke-dasharray="{{ round($len, 2) }} {{ round($circ - $len, 2) }}"
+                                                stroke-dasharray="{{ round($drawLen, 2) }} {{ round($circ - $drawLen, 2) }}"
                                                 stroke-dashoffset="{{ round(-$acc, 2) }}"
                                                 transform="rotate(-90 50 50)"/>
                                         @php $acc += $len; @endphp
                                     @endif
                                 @endforeach
                             @else
-                                <circle cx="50" cy="50" r="40" fill="none" stroke="#e2e8f0" stroke-width="14"/>
+                                <circle cx="50" cy="50" r="40" fill="none" stroke="#cbd5e1" stroke-width="14"/>
                             @endif
-                            <text x="50" y="52" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">{{ $nf($kondisiTotal) }}</text>
-                            <text x="50" y="62" text-anchor="middle" font-size="5" fill="#64748b">Total perangkat</text>
+                            <text x="50" y="51" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">{{ $nf($kondisiTotal) }}</text>
+                            <text x="50" y="61" text-anchor="middle" font-size="5.2" font-weight="500" fill="#64748b">Total perangkat</text>
                         </svg>
                     </div>
 
-                    <div class="mt-3 flex items-start justify-between gap-2">
+                    <div class="mt-3 flex items-start justify-between gap-2 border-t border-slate-100 pt-3">
                         @foreach ($kondisi as $k)
-                            <div class="text-xs text-slate-500">
-                                <div class="flex items-center gap-1.5">
-                                    <span class="h-3 w-3 rounded-full border border-slate-200" style="background: {{ $k['color'] }}"></span>
+                            <div class="text-xs text-slate-600">
+                                <div class="flex items-center gap-1.5 font-medium">
+                                    <span class="h-3 w-3 rounded-full ring-1 ring-black/10" style="background: {{ $k['color'] }}"></span>
                                     {{ $k['label'] }}
                                 </div>
-                                <p class="mt-1 pl-[18px] text-sm font-semibold text-slate-900">{{ $nf($k['value']) }}</p>
+                                <p class="mt-1 pl-[18px] text-sm font-bold text-slate-900">{{ $nf($k['value']) }}</p>
                             </div>
                         @endforeach
                     </div>
                 </section>
 
                 {{-- Statistik Tiket Bulanan (bar dari Database) --}}
-                <section class="flex flex-col justify-between rounded-lg bg-white p-5 shadow-sm">
+                <section class="flex flex-col justify-between rounded-lg border border-slate-100 bg-white p-5 shadow-sm">
                     <div class="flex items-center justify-between gap-2">
                         <h2 class="text-base font-semibold text-slate-900">Statistik Tiket Bulanan</h2>
-                        <div class="flex items-center gap-3 text-[11px] text-slate-500">
-                            <span class="inline-flex items-center gap-1">
-                                <span class="h-2.5 w-2.5 rounded-xs bg-slate-200"></span> Masuk
+                        <div class="flex items-center gap-3 text-[11px] font-medium text-slate-600">
+                            <span class="inline-flex items-center gap-1.5">
+                                <span class="h-2.5 w-2.5 rounded-xs border border-sky-400 bg-sky-300"></span> Masuk
                             </span>
-                            <span class="inline-flex items-center gap-1">
+                            <span class="inline-flex items-center gap-1.5">
                                 <span class="h-2.5 w-2.5 rounded-xs bg-[#10254a]"></span> Selesai
                             </span>
                         </div>
                     </div>
 
                     <div class="mt-4 flex gap-3">
-                        <div class="flex h-44 flex-col justify-between text-[11px] leading-none text-slate-600">
+                        {{-- Label Sumbu Y --}}
+                        <div class="flex h-44 flex-col justify-between text-[11px] font-medium leading-none text-slate-500">
                             @foreach ($ySteps as $y)
                                 <span class="text-right">{{ $nf($y) }}</span>
                             @endforeach
                         </div>
+
                         <div class="flex-1">
-                            <div class="flex h-44 items-end justify-between border-b border-slate-100 px-2">
+                            {{-- Area Plot + Gridlines Tipis --}}
+                            <div class="relative flex h-44 items-end justify-between border-b border-l border-slate-300 px-2">
+                                {{-- Garis Horizontal Tipis --}}
+                                <div class="pointer-events-none absolute inset-0 flex flex-col justify-between" aria-hidden="true">
+                                    @foreach ($ySteps as $stepIdx => $y)
+                                        @if ($stepIdx < count($ySteps) - 1)
+                                            <div class="w-full border-t border-dashed border-slate-200/80"></div>
+                                        @else
+                                            <div class="w-full"></div>
+                                        @endif
+                                    @endforeach
+                                </div>
+
                                 @foreach ($chartData as $item)
                                     @php
                                         $totalPct = min(100, round(($item['total'] / $chartMax) * 100, 2));
                                         $selesaiPct = min(100, round(($item['selesai'] / $chartMax) * 100, 2));
                                     @endphp
-                                    <div class="group relative flex h-full w-6 items-end justify-center"
+                                    <div class="group relative z-10 flex h-full w-7 items-end justify-center"
                                          title="{{ $item['label'] }}: {{ $item['selesai'] }} selesai dari {{ $item['total'] }} tiket">
-                                        <div class="w-full rounded-t-sm bg-slate-100 transition-all duration-300 group-hover:bg-slate-200"
+                                        {{-- Batang Total Masuk --}}
+                                        <div class="w-full rounded-t-sm border-x border-t border-sky-400/70 bg-sky-300/85 transition-all duration-300 group-hover:bg-sky-400"
                                              style="height: {{ $totalPct }}%"></div>
-                                        <div class="absolute bottom-0 left-1/2 w-3 -translate-x-1/2 rounded-t-sm bg-[#10254a] transition-all duration-300"
+                                        {{-- Batang Selesai --}}
+                                        <div class="absolute bottom-0 left-1/2 w-3.5 -translate-x-1/2 rounded-t-sm bg-[#10254a] shadow-xs transition-all duration-300 group-hover:bg-[#0b1b3a]"
                                              style="height: {{ $selesaiPct }}%"></div>
                                     </div>
                                 @endforeach
                             </div>
-                            <div class="mt-2 flex justify-between px-2 text-xs text-slate-700">
+
+                            {{-- Label Sumbu X (Bulan) --}}
+                            <div class="mt-2 flex justify-between px-2 text-xs font-medium text-slate-700">
                                 @foreach ($chartData as $item)
-                                    <span class="w-6 text-center">{{ $item['label'] }}</span>
+                                    <span class="w-7 text-center">{{ $item['label'] }}</span>
                                 @endforeach
                             </div>
                         </div>
@@ -210,7 +237,7 @@
                 </section>
 
                 {{-- Akses Cepat --}}
-                <section class="rounded-lg bg-white p-5 shadow-sm">
+                <section class="rounded-lg border border-slate-100 bg-white p-5 shadow-sm">
                     <h2 class="text-base font-semibold text-slate-900">Akses Cepat</h2>
                     <p class="mt-0.5 text-[11px] text-slate-500">Akses cepat ke fitur utama pengelolaan sistem.</p>
                     <div class="mt-4 space-y-2.5">

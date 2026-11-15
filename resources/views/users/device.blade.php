@@ -4,11 +4,13 @@
 @php
     $user = auth()->user();
 
-    // Menggunakan 'id_user' sesuai relasi di App\Models\Device
+    // Menggunakan 'id_user' sesuai relasi di App\Models\Device & menyembunyikan ticket canceled
     $userDevices = \App\Models\Device::with([
             'category',
             'department',
-            'tickets' => fn ($q) => $q->with(['technician', 'repairHistory'])->orderByDesc('tanggal'),
+            'tickets' => fn ($q) => $q->where('status', '!=', 'canceled')
+                ->with(['technician', 'repairHistory'])
+                ->orderByDesc('tanggal'),
         ])
         ->where('id_user', $user->id)
         ->get();
@@ -23,23 +25,23 @@
     ];
 
     $devices = $userDevices->map(function ($d) use ($ticketStatusLabels) {
-        $lokasiText = collect([
-            $d->department?->lantai ? 'Lantai ' . $d->department->lantai : null,
-            $d->lokasi ?? $d->department?->nama,
-        ])->filter()->implode(' - ');
+        $lokasiText = $d->department?->lantai ? 'Lantai ' . $d->department->lantai : ($d->lokasi ?? null);
+        $activeTicket = $d->tickets->first(fn ($t) => in_array($t->status, ['open', 'confirmed', 'process'], true));
 
         return [
-            'db_id'      => $d->id,
-            'id'         => $d->kode_device,
-            'nama'       => $d->nama_device,
-            'kategori'   => $d->category?->nama ?? 'Belum dikategorikan',
-            'merek'      => $d->merek ?? null,
-            'model'      => $d->model ?? null,
-            'serial'     => $d->nomor_seri ?? null,
-            'lokasi'     => $lokasiText ?: null,
-            'departemen' => $d->department?->nama ?? null,
-            'pengadaan'  => $d->tanggal_pengadaan?->translatedFormat('d F Y'),
-            'kondisi'    => $d->kondisi ?? match ($d->status ?? '') {
+            'db_id'              => $d->id,
+            'id'                 => $d->kode_device,
+            'nama'               => $d->nama_device,
+            'kategori'           => $d->category?->nama ?? 'Belum dikategorikan',
+            'merek'              => $d->merek ?? null,
+            'model'              => $d->model ?? null,
+            'serial'             => $d->nomor_seri ?? null,
+            'lokasi'             => $lokasiText ?: null,
+            'departemen'         => $d->department?->nama ?? null,
+            'pengadaan'          => $d->tanggal_pengadaan?->translatedFormat('d F Y'),
+            'has_active_ticket'  => $activeTicket !== null,
+            'active_ticket_code' => $activeTicket?->kode_ticket,
+            'kondisi'            => $d->kondisi ?? match ($d->status ?? '') {
                 'aktif'     => 'Baik',
                 'perbaikan' => 'Perlu Perbaikan',
                 'rusak'     => 'Rusak',
@@ -51,27 +53,27 @@
                 'rusak'     => 'Tidak Digunakan',
                 default     => 'Sedang Digunakan',
             },
-            'tickets'    => $d->tickets->map(function ($t) use ($ticketStatusLabels) {
-                $statusLabel = $ticketStatusLabels[$t->status] ?? $t->status;
-                $hasilCatatan = $t->status === 'canceled'
-                    ? ($t->catatan ? 'Dibatalkan: ' . $t->catatan : 'Tiket dibatalkan oleh admin.')
-                    : ($t->repairHistory?->tindakan ?: ($t->catatan ?: '-'));
+            'tickets'    => $d->tickets
+                ->reject(fn ($t) => $t->status === 'canceled')
+                ->map(function ($t) use ($ticketStatusLabels) {
+                    $statusLabel = $ticketStatusLabels[$t->status] ?? $t->status;
+                    $hasilCatatan = $t->repairHistory?->tindakan ?: ($t->catatan ?: '-');
 
-                return [
-                    'judul'     => $t->judul,
-                    'tanggal'   => $t->tanggal?->translatedFormat('d F Y') ?? '-',
-                    'kode'      => $t->kode_ticket,
-                    'tipe'      => $t->prioritas ? ucfirst($t->prioritas) : 'Incident',
-                    'status'    => $statusLabel,
-                    'teknisi'   => $t->technician?->nama ?? null,
-                    'keluhan'   => $t->deskripsi ?: '-',
-                    'perbaikan' => $hasilCatatan,
-                    'dibuat'    => $t->tanggal?->translatedFormat('d F Y, H:i') ?? '-',
-                    'selesai'   => $t->repairHistory?->tanggal_selesai
-                        ? $t->repairHistory->tanggal_selesai->translatedFormat('d F Y, H:i')
-                        : (in_array($t->status, ['completed', 'failed', 'canceled']) ? ($t->updated_at?->translatedFormat('d F Y, H:i') ?? '-') : '-'),
-                ];
-            })->values()->all(),
+                    return [
+                        'judul'     => $t->judul,
+                        'tanggal'   => $t->tanggal?->translatedFormat('d F Y') ?? '-',
+                        'kode'      => $t->kode_ticket,
+                        'tipe'      => $t->prioritas ? ucfirst($t->prioritas) : 'Incident',
+                        'status'    => $statusLabel,
+                        'teknisi'   => $t->technician?->nama ?? null,
+                        'keluhan'   => $t->deskripsi ?: '-',
+                        'perbaikan' => $hasilCatatan,
+                        'dibuat'    => $t->tanggal?->translatedFormat('d F Y, H:i') ?? '-',
+                        'selesai'   => $t->repairHistory?->tanggal_selesai
+                            ? $t->repairHistory->tanggal_selesai->translatedFormat('d F Y, H:i')
+                            : (in_array($t->status, ['completed', 'failed']) ? ($t->updated_at?->translatedFormat('d F Y, H:i') ?? '-') : '-'),
+                    ];
+                })->values()->all(),
         ];
     })->values()->all();
 
@@ -94,7 +96,7 @@
         'Dikonfirmasi' => 'bg-sky-100 text-sky-700',
         'Pending'      => 'bg-rose-100 text-rose-600',
         'Rusak'        => 'bg-rose-100 text-rose-600',
-        'Dibatalkan'   => 'bg-slate-200 text-slate-700',
+        'Dibatalkan'   => 'bg-rose-100 text-rose-600',
     ];
 
     // Tujuan tombol "Buat Laporan / Ticket" (halaman Buat Tiket)
@@ -118,8 +120,12 @@
 
 <div x-data="{
         sidebarOpen: false,
+        devices: @js($devices),
         current: @js($devices[0]['id'] ?? null),
-        currentDbId: @js($devices[0]['db_id'] ?? null)
+        currentDbId: @js($devices[0]['db_id'] ?? null),
+        get activeDevice() {
+            return this.devices.find(d => d.id === this.current) || null;
+        }
      }"
      @keydown.escape.window="sidebarOpen = false"
      class="relative flex h-screen overflow-hidden bg-[#fafafa] text-slate-800">
@@ -169,8 +175,8 @@
                                 'Merek'             => $device['merek'],
                                 'Model'             => $device['model'],
                                 'Serial Number'     => $device['serial'],
-                                'Lokasi'            => $device['lokasi'],
                                 'Departemen'        => $device['departemen'],
+                                'Lokasi'            => $device['lokasi'],
                                 'Tanggal Pengadaan' => $device['pengadaan'],
                             ];
                         @endphp
@@ -270,7 +276,7 @@
                                                         <p class="mt-1.5 min-h-[7rem] rounded-lg bg-[#e5e9f2] p-3 text-sm leading-snug text-slate-800">{{ $ticket['keluhan'] }}</p>
                                                     </div>
                                                     <div>
-                                                        <p class="text-xs text-slate-500">{{ $ticket['status'] === 'Dibatalkan' ? 'Alasan Pembatalan :' : 'Catatan Teknisi :' }}</p>
+                                                        <p class="text-xs text-slate-500">Catatan Teknisi :</p>
                                                         <p class="mt-1.5 min-h-[7rem] rounded-lg bg-[#e5e9f2] p-3 text-sm leading-snug text-slate-800">{{ $ticket['perbaikan'] }}</p>
                                                     </div>
                                                 </div>
@@ -289,11 +295,23 @@
                         </section>
                     @endforeach
 
-                    {{-- Tombol buat laporan otomatis membawa parameter device_id yang sedang aktif --}}
-                    <a :href="'{{ $createUrl }}?device_id=' + currentDbId"
-                       class="flex h-14 w-full items-center justify-center rounded-full bg-[#10254a] text-base font-bold text-white transition-colors hover:bg-[#0b1b3a] sm:h-16 sm:text-lg">
-                        Buat Laporan / Ticket
-                    </a>
+                    {{-- Tombol buat laporan (nonaktif jika perangkat sedang memiliki tiket berlangsung) --}}
+                    <template x-if="activeDevice?.has_active_ticket">
+                        <div class="flex h-14 w-full cursor-not-allowed items-center justify-center rounded-full border border-slate-200 bg-slate-200 px-4 text-center text-sm font-semibold text-slate-500 sm:h-16 sm:text-base">
+                            <span>
+                                Tidak Dapat Membuat Laporan — Tiket
+                                <span class="font-bold text-slate-700" x-text="activeDevice?.active_ticket_code"></span>
+                                Sedang Berlangsung
+                            </span>
+                        </div>
+                    </template>
+
+                    <template x-if="!activeDevice?.has_active_ticket">
+                        <a :href="'{{ $createUrl }}?device_id=' + currentDbId"
+                           class="flex h-14 w-full items-center justify-center rounded-full bg-[#10254a] text-base font-bold text-white transition-colors hover:bg-[#0b1b3a] sm:h-16 sm:text-lg">
+                            Buat Laporan / Ticket
+                        </a>
+                    </template>
                 @endif
             </div>
         </main>

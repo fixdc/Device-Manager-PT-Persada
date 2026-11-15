@@ -2,13 +2,18 @@
 
 @section('content')
 @php
-    $categories = ['Hardware', 'Software / Aplikasi', 'Jaringan / Internet', 'Printer & Scanner', 'Listrik / Peralatan Pendukung', 'Lainnya'];
-
-    // Cek apakah datang dari halaman My Device (?device_id=...)
+    // Cek apakah datang dari halaman My Device atau Scan QR (?device_id=... atau ?device=KODE)
     $selectedDeviceId = request()->query('device_id');
-    $lockedDevice = $selectedDeviceId
-        ? collect($devices)->firstWhere('id', (int) $selectedDeviceId)
-        : null;
+    $selectedDeviceCode = request()->query('device');
+
+    $lockedDevice = null;
+    if ($selectedDeviceId) {
+        $lockedDevice = collect($devices)->firstWhere('id', (int) $selectedDeviceId);
+    } elseif ($selectedDeviceCode) {
+        $lockedDevice = collect($devices)->first(
+            fn ($d) => strcasecmp((string) $d->kode_device, (string) $selectedDeviceCode) === 0
+        );
+    }
 
     if ($lockedDevice && ! $lockedDevice->relationLoaded('category')) {
         $lockedDevice->load('category');
@@ -47,6 +52,11 @@
     })->all();
 @endphp
 
+{{-- Kunci scroll dokumen: hanya <main> yang boleh scroll (sama seperti Admin) --}}
+<style>
+    html, body { height: 100%; overflow: hidden !important; }
+</style>
+
 <div x-data="createTicket(
         @js($cancelUrl),
         @js($ticketsUrl),
@@ -56,15 +66,17 @@
         @js((bool) $lockedDevice)
      )"
      @keydown.escape.window="modal = null; sidebarOpen = false"
-     class="relative flex h-screen overflow-hidden bg-[#fafafa] text-slate-800">
+     @scroll="$el.scrollTop = 0; $el.scrollLeft = 0"
+     class="fixed inset-0 flex overflow-clip bg-[#fafafa] text-slate-800">
 
     {{-- Sidebar user (aktif di menu Perangkat saya) --}}
     <x-sidebar role="user" active="perangkat" />
 
-    <div class="flex min-w-0 flex-1 flex-col">
+    <div @scroll="$el.scrollTop = 0; $el.scrollLeft = 0"
+         class="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-clip">
         <x-navbar :name="auth()->user()->nama" role="User" />
 
-        <main class="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
+        <main class="min-h-0 flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
             <div class="mx-auto w-full max-w-[1400px] space-y-5">
                 {{-- Button Kembali --}}
                 <div>
@@ -144,7 +156,7 @@
                         <div class="{{ $row }}">
                             <label for="description" class="{{ $label }}">Deskripsi Kerusakan <span class="text-red-500">*</span></label>
                             <div>
-                                <textarea id="description" name="description" rows="6" maxlength="1000" x-model="form.description" @input="errors.description = ''"
+                                <textarea id="description" name="description" rows="5" maxlength="1000" x-model="form.description" @input="errors.description = ''"
                                           placeholder="Jelaskan detail kendala atau kerusakan yang terjadi.."
                                           :aria-invalid="!!errors.description" aria-describedby="err-description"
                                           class="{{ $field }} resize-none px-3.5 py-3" :class="errors.description ? 'border-red-400' : 'border-slate-200'"></textarea>
@@ -160,8 +172,9 @@
                             <span id="urgency-label" class="{{ $label }}">Urgensi Kerusakan <span class="text-red-500">*</span></span>
                             <div role="radiogroup" aria-labelledby="urgency-label" class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                                 <template x-for="u in Object.keys(urgencies)" :key="u">
-                                    <label class="flex cursor-pointer items-center gap-2.5 rounded-lg border px-4 py-3.5 shadow-sm transition-colors focus-within:ring-2 focus-within:ring-[#10254a]/40"
-                                           :class="form.urgency === u ? urgencies[u].active : 'border-slate-200 bg-white hover:bg-slate-50'">
+                                    <label class="relative flex cursor-pointer items-center gap-2.5 rounded-lg border px-4 py-3.5 shadow-sm transition-colors focus-within:ring-2 focus-within:ring-[#10254a]/40"
+                                           :class="form.urgency === u ? urgencies[u].active : 'border-slate-200 bg-white hover:bg-slate-50'"
+                                           :style="form.urgency === u ? urgencies[u].style : ''">
                                         <input type="radio" name="urgency" :value="u" x-model="form.urgency" @change="errors.urgency = ''" :aria-invalid="!!errors.urgency" class="sr-only">
                                         <span class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border bg-white" :class="form.urgency === u ? 'border-[#10254a]' : 'border-slate-300'">
                                             <span x-show="form.urgency === u" class="h-2 w-2 rounded-full bg-[#10254a]"></span>
@@ -180,11 +193,11 @@
                         <div class="{{ $row }}">
                             <span class="{{ $label }}">Upload Foto <span class="font-normal text-slate-400">(Opsional)</span></span>
                             <div>
-                                {{-- Dropzone --}}
+                                {{-- Dropzone (ditambahkan class relative agar input sr-only tidak memicu auto-scroll) --}}
                                 <label x-show="!photo"
                                        @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false"
                                        @drop.prevent="dragging = false; onDrop($event)"
-                                       class="flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed px-6 py-9 text-center transition-colors focus-within:ring-2 focus-within:ring-[#10254a]/40"
+                                       class="relative flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed px-6 py-8 text-center transition-colors focus-within:ring-2 focus-within:ring-[#10254a]/40"
                                        :class="dragging ? 'border-[#10254a] bg-slate-50' : (errors.photo ? 'border-red-400' : 'border-slate-200 hover:bg-slate-50')">
                                     <span class="mb-2 text-slate-600">{{ $icon('upload', 'h-5 w-5') }}</span>
                                     <span class="text-xs font-semibold text-slate-800">Seret dan lepas file di sini, atau klik untuk memilih</span>
@@ -209,7 +222,7 @@
                         </div>
 
                         {{-- Aksi --}}
-                        <div class="flex flex-col-reverse items-stretch justify-end gap-3 pt-4 sm:flex-row sm:items-center">
+                        <div class="flex flex-col-reverse items-stretch justify-end gap-3 pt-2 sm:flex-row sm:items-center">
                             <button type="button" @click="cancel()"
                                     class="rounded-lg border border-slate-200 bg-white px-8 py-2.5 text-center text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-50">
                                 Batal
@@ -280,9 +293,9 @@
             toastTimer: null,
 
             urgencies: {
-                Rendah:   { dot: 'bg-emerald-500', active: 'border-emerald-500 bg-emerald-50' },
-                Sedang:   { dot: 'bg-amber-500',   active: 'border-amber-400 bg-amber-50' },
-                Mendesak: { dot: 'bg-red-500',     active: 'border-red-400 bg-red-50' },
+                Rendah:   { dot: 'bg-emerald-500', active: 'border-emerald-500 bg-emerald-50', style: 'background-color: #ecfdf5; border-color: #10b981;' },
+                Sedang:   { dot: 'bg-amber-500',   active: 'border-amber-400 bg-amber-50',     style: 'background-color: #fffbeb; border-color: #fbbf24;' },
+                Mendesak: { dot: 'bg-red-500',     active: 'border-red-400 bg-red-50',         style: 'background-color: #fef2f2; border-color: #f87171;' },
             },
 
             onDeviceChange() {

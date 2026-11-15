@@ -67,9 +67,8 @@
                 </div>
             @endif
 
-            <div class="mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <label for="category-search" class="sr-only">Cari kategori</label>
-                <div class="relative w-full md:max-w-md">
+            <label for="category-search" class="sr-only">Cari kategori</label>
+                <div class="relative w-full md:max-w-md mb-5">
                     <svg class="pointer-events-none absolute inset-y-0 left-0 my-auto ml-3.5 h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                     </svg>
@@ -81,7 +80,6 @@
                         class="{{ $inputClass }} pl-10"
                     >
                 </div>
-            </div>
 
             <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <div class="flex items-center justify-between border-b border-slate-100 px-5 py-4">
@@ -219,6 +217,8 @@
 <script>
     document.addEventListener('alpine:init', () => {
         Alpine.data('categoriesPage', (initialCategories, storeUrl, updateUrlTemplate, destroyUrlTemplate, hasNameErrors, initialMode, initialCategoryId, initialName) => ({
+            sidebarOpen: false,
+            categories: initialCategories,
             categories: initialCategories,
             storeUrl,
             updateUrlTemplate,

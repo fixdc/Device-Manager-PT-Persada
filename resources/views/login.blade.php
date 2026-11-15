@@ -21,12 +21,12 @@
                     </div>
                 @endif
 
-                <!-- Email Input -->
+                <!-- Email atau Nama Input -->
                 <div>
                     <label for="email" class="block text-xs font-bold text-gray-700 mb-2 ml-1">
-                        Email <span class="text-red-500">*</span>
+                        Email atau Nama <span class="text-red-500">*</span>
                     </label>
-                    <input type="email" name="email" id="email" value="{{ old('email') }}" placeholder="refero.design.team@gmail.com" required autocomplete="username"
+                    <input type="text" name="email" id="email" value="{{ old('email') }}" placeholder="Masukkan email atau nama lengkap" required autocomplete="username" autofocus
                         class="w-full px-5 py-3.5 rounded-full border border-gray-100 bg-white focus:border-[#6F75FF] focus:ring-1 focus:ring-[#6F75FF] outline-none transition-all text-sm text-gray-800 shadow-sm placeholder:text-gray-400">
                 </div>
 

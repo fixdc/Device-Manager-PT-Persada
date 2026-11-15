@@ -4,37 +4,73 @@
 @php
     // Memetakan rincian detail dari variabel $deviceData yang dikirim controller
     $details = [
-        'Kode Perangkat'   => $deviceData['kode'] ?? '-',
-        'Nama Perangkat'   => $deviceData['nama'] ?? '-',
-        'Kategori'         => $deviceData['jenis'] ?? '-',
-        'Merek'            => $deviceData['merek'] ?? 'Belum diisi',
-        'Model'            => $deviceData['model'] ?? 'Belum diisi',
-        'Serial Number'    => $deviceData['sn'] ?? 'Belum diisi',
-        'Lokasi'           => $deviceData['lokasi'] ?? '-',
-        'Operator Device'  => $deviceData['pj'] ?? 'Belum diisi',
-        'Departemen'       => $deviceData['departemen_pj'] ?? 'Belum diisi',
-        'Tanggal Pengadaan'=> $deviceData['tanggal'] ?? 'Belum diisi',
+        'Kode Perangkat'    => $deviceData['kode'] ?? '-',
+        'Nama Perangkat'    => $deviceData['nama'] ?? '-',
+        'Kategori'          => $deviceData['jenis'] ?? '-',
+        'Merek'             => $deviceData['merek'] ?? 'Belum diisi',
+        'Model'             => $deviceData['model'] ?? 'Belum diisi',
+        'Serial Number'     => $deviceData['sn'] ?? 'Belum diisi',
+        'Departemen'        => $deviceData['departemen'] ?? $deviceData['departemen_pj'] ?? 'Belum diisi',
+        'Lokasi'            => $deviceData['lokasi'] ?? '-',
+        'Operator Device'   => $deviceData['pj'] ?? 'Belum diisi',
+        'Tanggal Pengadaan' => $deviceData['tanggal'] ?? 'Belum diisi',
     ];
 
-    $tickets = $deviceData['tickets'] ?? [];
+    // Filter ticket agar status canceled / dibatalkan tidak ditampilkan pada halaman public
+    $tickets = collect($deviceData['tickets'] ?? [])
+        ->reject(fn ($t) => in_array(strtolower((string) ($t['status'] ?? '')), ['canceled', 'dibatalkan'], true))
+        ->values()
+        ->all();
+
+    // Cek apakah masih ada tiket yang sedang berlangsung
+    $activeTicket = collect($tickets)->first(
+        fn ($t) => in_array(strtolower((string) ($t['status'] ?? '')), ['open', 'confirmed', 'process', 'menunggu', 'diproses'], true)
+    );
 
     // Warna badge status ticket
     $ticketStatus = [
-        'Selesai'   => 'bg-green-200 text-green-700',
-        'Diproses'  => 'bg-amber-100 text-amber-700',
-        'Menunggu'  => 'bg-slate-200 text-slate-600',
-        'Completed' => 'bg-green-200 text-green-700',
-        'Process'   => 'bg-amber-100 text-amber-700',
-        'Open'      => 'bg-slate-200 text-slate-600',
+        'Selesai'   => 'bg-emerald-100 text-emerald-700',
+        'Diproses'  => 'bg-indigo-100 text-indigo-700',
+        'Menunggu'  => 'bg-sky-100 text-sky-700',
+        'Completed' => 'bg-emerald-100 text-emerald-700',
+        'Process'   => 'bg-indigo-100 text-indigo-700',
+        'Confirmed' => 'bg-amber-100 text-amber-700',
+        'Open'      => 'bg-sky-100 text-sky-700',
+        'Failed'    => 'bg-rose-100 text-rose-700',
+        'Canceled'  => 'bg-rose-100 text-rose-700',
     ];
 
     // URL tombol Buat Laporan / Ticket Kerusakan (menyesuaikan status login & role)
+    $deviceId   = $deviceData['id'] ?? null;
     $deviceCode = $deviceData['kode'] ?? null;
-    $createTicketUrl = auth()->check()
-        ? (auth()->user()->role === 'admin'
-            ? route('admin.tickets.create', $deviceCode ? ['device' => $deviceCode] : [])
-            : route('tickets.create', $deviceCode ? ['device' => $deviceCode] : []))
-        : route('tickets.report.redirect', ['kode_device' => $deviceCode]);
+    $queryParams = array_filter([
+        'device_id' => $deviceId,
+        'device'    => $deviceCode,
+    ]);
+
+    if (auth()->check()) {
+        if (auth()->user()->role === 'admin') {
+            $adminCreateRoute = \Illuminate\Support\Facades\Route::has('admin.tickets.create')
+                ? 'admin.tickets.create'
+                : (\Illuminate\Support\Facades\Route::has('admin.ticket.create') ? 'admin.ticket.create' : null);
+
+            $createTicketUrl = $adminCreateRoute
+                ? route($adminCreateRoute, $queryParams)
+                : url('/admin/tickets/create') . ($queryParams ? '?' . http_build_query($queryParams) : '');
+        } else {
+            $userCreateRoute = \Illuminate\Support\Facades\Route::has('tickets.create')
+                ? 'tickets.create'
+                : (\Illuminate\Support\Facades\Route::has('user.tickets.create') ? 'user.tickets.create' : null);
+
+            $createTicketUrl = $userCreateRoute
+                ? route($userCreateRoute, $queryParams)
+                : url('/tickets/create') . ($queryParams ? '?' . http_build_query($queryParams) : '');
+        }
+    } else {
+        $createTicketUrl = \Illuminate\Support\Facades\Route::has('tickets.report.redirect')
+            ? route('tickets.report.redirect', ['kode_device' => $deviceCode])
+            : route('login');
+    }
 @endphp
 
 <div x-data="{ openTicket: null }" class="min-h-screen bg-[#fafafa] text-slate-800">
@@ -56,7 +92,7 @@
                     </p>
                     <span class="mt-3 inline-block rounded-full px-3.5 py-1 text-xs font-semibold 
                         {{ $deviceData['status'] === 'aktif' ? 'bg-emerald-100 text-emerald-700' : ($deviceData['status'] === 'perbaikan' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700') }}">
-                        Status: {{ ucfirst($deviceData['status']) }}
+                        Status: {{ $deviceData['status'] === 'aktif' ? 'Baik' : ucfirst($deviceData['status']) }}
                     </span>
                 </div>
 
@@ -162,7 +198,7 @@
                                 <div>
                                     <p class="text-xs text-slate-500">Keluhan :</p>
                                     <div class="mt-2 min-h-[7rem] rounded-lg bg-[#e5e9f2] p-3 text-xs leading-relaxed text-slate-800">
-                                        {{ $t['subjek'] ?? '-' }}
+                                        {{ $t['deskripsi'] ?? $t['subjek'] ?? '-' }}
                                     </div>
                                 </div>
 
@@ -184,10 +220,20 @@
             </div>
         </section>
 
-        {{-- Tombol buat laporan --}}
-        <a href="{{ $createTicketUrl }}" class="mb-4 mt-6 flex h-14 w-full items-center justify-center rounded-full bg-[#10254a] text-base font-bold text-white transition-colors hover:bg-[#0b1b3a] sm:h-16 shadow-md">
-            Buat Laporan / Ticket Kerusakan
-        </a>
+        {{-- Tombol buat laporan (nonaktif jika masih ada tiket yang berlangsung) --}}
+        @if ($activeTicket)
+            <div class="mb-4 mt-6 flex h-14 w-full cursor-not-allowed items-center justify-center rounded-full border border-slate-200 bg-slate-200 px-4 text-center text-sm font-semibold text-slate-500 sm:h-16 sm:text-base">
+                <span>
+                    Tidak Dapat Membuat Laporan — Tiket
+                    <span class="font-bold text-slate-700">{{ $activeTicket['kode'] ?? '' }}</span>
+                    Sedang Berlangsung
+                </span>
+            </div>
+        @else
+            <a href="{{ $createTicketUrl }}" class="mb-4 mt-6 flex h-14 w-full items-center justify-center rounded-full bg-[#10254a] text-base font-bold text-white transition-colors hover:bg-[#0b1b3a] sm:h-16 shadow-md">
+                Buat Laporan / Ticket Kerusakan
+            </a>
+        @endif
     </main>
 </div>
 @endsection

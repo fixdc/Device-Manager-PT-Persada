@@ -35,6 +35,10 @@
         'location' => $d->department?->nama ?? 'Lokasi tidak tersedia',
         'label'    => $d->nama_device . ' (' . $d->kode_device . ')',
     ])->values()->all();
+
+    // Deteksi parameter query dari halaman detail / scan QR (?device_id=... atau ?device=KODE)
+    $preselectedDeviceId = (string) (request('device_id') ?? '');
+    $preselectedDeviceCode = (string) (request('device') ?? '');
 @endphp
 
 {{-- Kunci scroll dokumen: hanya <main> yang boleh scroll --}}
@@ -42,7 +46,7 @@
     html, body { height: 100%; overflow: hidden !important; }
 </style>
 
-<div x-data="adminCreateTicket(@js($cancelUrl), @js($ticketsUrl), @js($deviceOptions))"
+<div x-data="adminCreateTicket(@js($cancelUrl), @js($ticketsUrl), @js($deviceOptions), @js($preselectedDeviceId), @js($preselectedDeviceCode))"
      @keydown.escape.window="modal = null; deviceDropdownOpen = false; sidebarOpen = false"
      @scroll="$el.scrollTop = 0; $el.scrollLeft = 0"
      class="fixed inset-0 flex overflow-clip bg-[#fafafa] text-slate-800">
@@ -293,9 +297,12 @@
 
 <script>
     document.addEventListener('alpine:init', () => {
-        Alpine.data('adminCreateTicket', (cancelUrl, ticketsUrl, devices = []) => ({
+        Alpine.data('adminCreateTicket', (cancelUrl, ticketsUrl, devices = [], preselectedDeviceId = '', preselectedDeviceCode = '') => ({
             sidebarOpen: false,
             devices,
+            preselectedDeviceId,
+            preselectedDeviceCode,
+            initialDeviceId: '',
             deviceDropdownOpen: false,
             deviceQuery: '',
             selectedDevice: null,
@@ -314,6 +321,18 @@
             toastMsg: '',
             toastType: 'success',
             toastTimer: null,
+
+            init() {
+                const matched = this.devices.find(item =>
+                    (this.preselectedDeviceId && String(item.id) === String(this.preselectedDeviceId)) ||
+                    (this.preselectedDeviceCode && String(item.code).toLowerCase() === String(this.preselectedDeviceCode).toLowerCase())
+                );
+
+                if (matched) {
+                    this.selectDevice(matched);
+                    this.initialDeviceId = matched.id;
+                }
+            },
 
             urgencies: {
                 Rendah:   { dot: 'bg-emerald-500', active: 'border-emerald-500 bg-emerald-50', style: 'background-color: #ecfdf5; border-color: #10b981;' },
@@ -350,7 +369,7 @@
 
             get dirty() {
                 const f = this.form;
-                return !!(f.device || f.title.trim() || f.description.trim() || f.urgency !== 'Rendah' || this.photo);
+                return !!(f.device !== this.initialDeviceId || f.title.trim() || f.description.trim() || f.urgency !== 'Rendah' || this.photo);
             },
 
             toast(msg, type = 'success') {

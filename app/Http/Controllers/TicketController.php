@@ -14,20 +14,22 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use RuntimeException;
 use Throwable;
 
 class TicketController extends Controller
 {
+    private const ACTIVE_TICKET_STATUSES = ['open', 'confirmed', 'process'];
+
     public function index(Request $request): View
     {
-        $filters = $request->validate([
+        $filters =$request->validate([
             'search' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'in:Pending,Diproses,Selesai'],
         ]);
-        $userId = Auth::id();
-        $statusCounts = Ticket::query()
+        $userId = Auth::id();$statusCounts = Ticket::query()
             ->where('id_user', $userId)
             ->select('status', DB::raw('COUNT(*) as total'))
             ->groupBy('status')
@@ -45,22 +47,20 @@ class TicketController extends Controller
             ->where('id_user', $userId);
 
         if ($statusFilter !== null) {
-            $ticketQuery->whereIn('status', $statusFilter);
+            $ticketQuery->whereIn('status',$statusFilter);
         }
 
-        if ($search !== '') {
-            $searchTerm = '%'.$search.'%';
-            $ticketQuery->where(function (Builder $query) use ($searchTerm): void {
-                $query->where('kode_ticket', 'like', $searchTerm)
+        if ($search !== '') {$searchTerm = '%'.$search.'\%';$ticketQuery->where(function (Builder $query) use ($searchTerm): void {
+                $query->where('kode_ticket', 'like',$searchTerm)
                     ->orWhere('judul', 'like', $searchTerm)
                     ->orWhereHas('device', function (Builder $deviceQuery) use ($searchTerm): void {
-                        $deviceQuery->where('nama_device', 'like', $searchTerm)
+                        $deviceQuery->where('nama_device', 'like',$searchTerm)
                             ->orWhere('kode_device', 'like', $searchTerm);
                     });
             });
         }
 
-        $tickets = $ticketQuery
+        $tickets =$ticketQuery
             ->orderByDesc('tanggal')
             ->orderByDesc('id')
             ->paginate(8)
@@ -72,9 +72,7 @@ class TicketController extends Controller
             'selectedStatus' => $filters['status'] ?? 'Semua',
             'statusCounts' => [
                 'Semua' => (int) $statusCounts->sum(),
-                'Pending' => (int) $statusCounts->get('open', 0),
-                'Diproses' => (int) $statusCounts->get('confirmed', 0) + (int) $statusCounts->get('process', 0),
-                'Selesai' => (int) $statusCounts->get('completed', 0),
+                'Pending' => (int) $statusCounts->get('open', 0), 'Diproses' => (int)$statusCounts->get('confirmed', 0) + (int) $statusCounts->get('process', 0), 'Selesai' => (int)$statusCounts->get('completed', 0),
             ],
             'userName' => Auth::user()->nama,
         ]);
@@ -93,7 +91,7 @@ class TicketController extends Controller
             ])
             ->where('id_user', Auth::id())
             ->findOrFail($ticket);
-        $photoUrls = $ticket->images->map(
+        $photoUrls =$ticket->images->map(
             fn (TicketImage $image): string => Storage::disk('public')->url($image->path)
         );
 
@@ -107,6 +105,9 @@ class TicketController extends Controller
     {
         $devices = Device::query()
             ->with('category')
+            ->withExists([
+                'tickets as has_active_ticket' => fn (Builder $query) =>$query->whereIn('status', self::ACTIVE_TICKET_STATUSES),
+            ])
             ->where('id_user', Auth::id())
             ->orderBy('nama_device')
             ->get(['id', 'kode_device', 'nama_device', 'id_kategori']);
@@ -118,7 +119,7 @@ class TicketController extends Controller
 
     public function store(Request $request): JsonResponse|RedirectResponse
     {
-        $validated = $request->validate([
+        $validated =$request->validate([
             'device_id' => [
                 'required',
                 'integer',
@@ -130,16 +131,45 @@ class TicketController extends Controller
             'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:5120'],
         ]);
 
-        $photo = $request->file('photo');
-        $imageFilename = $photo === null
+        // Cek awal sebelum upload foto agar gagal lebih cepat jika perangkat masih punya tiket aktif
+        $existingActiveTicket = Ticket::query()
+            ->where('id_device', $validated['device_id'])
+            ->whereIn('status', self::ACTIVE_TICKET_STATUSES)
+            ->first(['kode_ticket']);
+
+        if ($existingActiveTicket !== null) {
+            throw ValidationException::withMessages([
+                'device_id' => "Perangkat ini masih memiliki tiket aktif ({$existingActiveTicket->kode_ticket}) yang sedang berlangsung.",
+            ]);
+        }
+
+        $photo =$request->file('photo');
+        $imageFilename =$photo === null
             ? null
             : Str::uuid()->toString().'.'.$photo->extension();
-        $imagePath = $imageFilename === null
+        $imagePath =$imageFilename === null
             ? null
             : 'ticket-images/'.$imageFilename;
 
         try {
-            $ticket = DB::transaction(function () use ($validated, $photo, $imageFilename, $imagePath): Ticket {
+            $ticket = DB::transaction(function () use ($validated,$photo, $imageFilename,$imagePath): Ticket {
+                // Kunci baris perangkat & cek ulang di dalam transaksi untuk mencegah race condition
+                Device::query()
+                    ->where('id', $validated['device_id'])
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $activeTicket = Ticket::query()
+                    ->where('id_device', $validated['device_id'])
+                    ->whereIn('status', self::ACTIVE_TICKET_STATUSES)
+                    ->first(['kode_ticket']);
+
+                if ($activeTicket !== null) {
+                    throw ValidationException::withMessages([
+                        'device_id' => "Perangkat ini masih memiliki tiket aktif ({$activeTicket->kode_ticket}) yang sedang berlangsung.",
+                    ]);
+                }
+
                 $ticket = Ticket::query()->create([
                     'kode_ticket' => $this->generateTicketCode(),
                     'id_device' => $validated['device_id'],
@@ -159,11 +189,9 @@ class TicketController extends Controller
                     ->where('id', $validated['device_id'])
                     ->update(['status' => 'perbaikan']);
 
-                if ($photo !== null && $imageFilename !== null && $imagePath !== null) {
-                    $storedPath = Storage::disk('public')->putFileAs(
+                if ($photo !== null &&$imageFilename !== null && $imagePath !== null) {$storedPath = Storage::disk('public')->putFileAs(
                         'ticket-images',
-                        $photo,
-                        $imageFilename,
+                        $photo,$imageFilename,
                     );
 
                     if (! is_string($storedPath)) {
@@ -191,8 +219,7 @@ class TicketController extends Controller
             throw $exception;
         }
 
-        $message = 'Tiket berhasil dibuat.';
-        $redirect = route('tickets.mine');
+        $message = 'Tiket berhasil dibuat.';$redirect = route('tickets.mine');
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -205,7 +232,7 @@ class TicketController extends Controller
             ], 201);
         }
 
-        return redirect()->to($redirect)->with('success', $message);
+        return redirect()->to($redirect)->with('success',$message);
     }
 
     private function generateTicketCode(): string
@@ -215,7 +242,7 @@ class TicketController extends Controller
             ->lockForUpdate()
             ->pluck('kode_ticket')
             ->map(function (string $code): int {
-                if (preg_match('/^TCK-(\d+)$/', $code, $matches) === 1) {
+                if (preg_match('/^TCK-(\d+)$/', $code,$matches) === 1) {
                     return (int) $matches[1];
                 }
 

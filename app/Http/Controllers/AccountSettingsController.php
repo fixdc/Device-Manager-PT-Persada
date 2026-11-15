@@ -71,7 +71,7 @@ class AccountSettingsController extends Controller
             'password' => [
                 'required',
                 'confirmed',
-                Password::min(12)->mixedCase()->numbers()->symbols(),
+                Password::min(8)->numbers(),
             ],
         ]);
 

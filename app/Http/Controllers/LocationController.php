@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Department;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,10 +31,19 @@ class LocationController extends Controller
     public function store(Request $request): JsonResponse|RedirectResponse
     {
         $validated = $request->validate([
-            'nama' => ['required', 'string', 'max:255', Rule::unique('departments')->where(fn ($query) => $query->where('lantai', $request->input('lantai')))],
-            'lantai' => ['required', 'string', 'max:255'],
+            'nama' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('departments')->where(fn ($query) => $query->where('lantai', (string) $request->input('lantai'))),
+            ],
+            'lantai' => ['required', 'integer', 'min:1', 'max:200'],
+        ], [
+            'lantai.integer' => 'Nomor lantai harus berupa angka saja.',
+            'lantai.min' => 'Nomor lantai minimal 1.',
         ]);
 
+        $validated['lantai'] = (string) $validated['lantai'];
         $validated['slug'] = $this->uniqueSlug($validated['nama'], $validated['lantai']);
 
         $department = Department::create(Arr::only($validated, [
@@ -50,10 +58,21 @@ class LocationController extends Controller
     public function update(Request $request, Department $location): JsonResponse|RedirectResponse
     {
         $validated = $request->validate([
-            'nama' => ['required', 'string', 'max:255', Rule::unique('departments')->where(fn ($query) => $query->where('lantai', $request->input('lantai')))->ignore($location)],
-            'lantai' => ['required', 'string', 'max:255'],
+            'nama' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('departments')
+                    ->where(fn ($query) => $query->where('lantai', (string) $request->input('lantai')))
+                    ->ignore($location),
+            ],
+            'lantai' => ['required', 'integer', 'min:1', 'max:200'],
+        ], [
+            'lantai.integer' => 'Nomor lantai harus berupa angka saja.',
+            'lantai.min' => 'Nomor lantai minimal 1.',
         ]);
 
+        $validated['lantai'] = (string) $validated['lantai'];
         $validated['slug'] = $this->uniqueSlug($validated['nama'], $validated['lantai'], $location);
 
         $location = DB::transaction(function () use ($location, $validated): Department {
@@ -102,11 +121,14 @@ class LocationController extends Controller
      */
     private function locationData(Department $department): array
     {
+        $floorDigits = preg_replace('/[^0-9]/', '', (string) $department->lantai);
+        $lantaiDisplay = $floorDigits !== '' ? 'Lantai '.$floorDigits : (string) $department->lantai;
+
         return [
             'id' => $department->getKey(),
             'nama' => $department->nama,
-            'lantai' => $department->lantai,
-            'label' => $department->nama.' — '.$department->lantai,
+            'lantai' => $floorDigits !== '' ? $floorDigits : $department->lantai,
+            'label' => $department->nama.' — '.$lantaiDisplay,
             'devices_count' => $department->devices_count ?? $department->devices()->count(),
             'slug' => $department->slug,
         ];
@@ -114,7 +136,7 @@ class LocationController extends Controller
 
     private function uniqueSlug(string $nama, string $lantai, ?Department $location = null): string
     {
-        $base = Str::slug($nama.' '.$lantai);
+        $base = Str::slug($nama.' lantai '.$lantai);
         $slug = $base;
         $suffix = 2;
 

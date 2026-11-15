@@ -25,8 +25,8 @@ class DeviceController extends Controller
                 'user.department:id,nama',
                 'department:id,nama,lantai',
                 'tickets' => function ($query) {
-                    $query->latest();
-                }
+                    $query->with('technician:id,nama')->latest();
+                },
             ])
             ->orderByDesc('created_at')
             ->get()
@@ -113,13 +113,13 @@ class DeviceController extends Controller
             return (int) $device->getKey();
         });
 
-        // Build the response from a fresh read after the transaction commits.
         $device = Device::query()
             ->with([
                 'category:id,nama,slug',
                 'user:id,nama,id_departemen,no_telp',
                 'user.department:id,nama',
                 'department:id,nama,lantai',
+                'tickets.technician:id,nama',
             ])
             ->findOrFail($deviceId);
 
@@ -152,7 +152,7 @@ class DeviceController extends Controller
     {
         DB::transaction(function () use ($device): void {
             $device = Device::query()->lockForUpdate()->findOrFail($device->getKey());
-            $device->delete(); 
+            $device->delete();
         });
 
         if ($request->expectsJson()) {
@@ -178,6 +178,13 @@ class DeviceController extends Controller
 
     private function deviceData(Device $device): array
     {
+        $rawLantai = trim((string) ($device->department?->lantai ?? ''));
+        $lantaiLabel = $rawLantai !== ''
+            ? (stripos($rawLantai, 'lantai') === 0 ? $rawLantai : 'Lantai '.$rawLantai)
+            : '-';
+
+        $departemenNama = $device->department?->nama ?? 'Belum diisi';
+
         return [
             'id' => $device->getKey(),
             'kode' => $device->kode_device,
@@ -190,35 +197,42 @@ class DeviceController extends Controller
             'status' => $device->status,
             'tanggal' => $device->tanggal_pengadaan ? \Carbon\Carbon::parse($device->tanggal_pengadaan)->translatedFormat('d F Y') : 'Belum diisi',
             'tanggal_raw' => $device->tanggal_pengadaan?->format('Y-m-d') ?? '',
-            'ruang' => $device->department?->nama ?? '-',
-            'lantai' => $device->department?->lantai ?? '-',
-            'lokasi' => $device->department ? $device->department->nama.' — '.$device->department->lantai : '-',
+            'ruang' => $departemenNama,
+            'lantai' => $lantaiLabel,
+            'lokasi' => $lantaiLabel,
+            'departemen' => $departemenNama,
             'ruang_id' => $device->id_departemen,
             'pj' => $device->user?->nama ?? 'Belum diisi',
-            'departemen_pj' => $device->user?->department?->nama ?? 'Belum diisi',
+            'departemen_pj' => $departemenNama,
             'spesifikasi' => $device->deskripsi ?? '',
-            'qr_url' => url('/device/' . $device->kode_device),
+            'qr_url' => url('/device/'.$device->kode_device),
             'operator' => [
                 'id' => $device->user?->id ?? '',
                 'nama' => $device->user?->nama ?? '-',
                 'divisi' => $device->user?->department?->nama ?? '-',
                 'telepon' => $device->user?->no_telp ?? '-',
             ],
-            'tickets' => $device->relationLoaded('tickets') ? $device->tickets->map(fn($t) => [
+            'tickets' => $device->relationLoaded('tickets') ? $device->tickets->map(fn ($t) => [
                 'kode' => $t->kode_ticket,
                 'tanggal' => $t->tanggal?->translatedFormat('d M Y, H:i'),
                 'subjek' => $t->judul,
+                'deskripsi' => $t->deskripsi ?? $t->judul,
                 'urgensi' => ucfirst($t->prioritas),
-                'status' => ucfirst($t->status)
+                'status' => ucfirst($t->status),
+                'teknisi' => $t->technician?->nama ?? 'Belum ditanggapi',
+                'catatan' => $t->catatan ?: 'Belum ada catatan perbaikan.',
             ]) : [],
-            'damages' => $device->relationLoaded('tickets') ? $device->tickets->where('status', '!=', 'open')->map(fn($t) => [
-                'tanggal' => $t->tanggal?->translatedFormat('d M Y'),
-                'judul' => $t->judul,
-                'penyebab' => $t->deskripsi,
-                'penanganan' => $t->catatan ?? '-',
-                'teknisi' => $t->technician?->nama ?? '-',
-                'status' => ucfirst($t->status)
-            ])->values() : [],
+            // Kecualikan status 'open' dan 'canceled' dari Riwayat Kerusakan Admin
+            'damages' => $device->relationLoaded('tickets') ? $device->tickets
+                ->whereNotIn('status', ['open', 'canceled'])
+                ->map(fn ($t) => [
+                    'tanggal' => $t->tanggal?->translatedFormat('d M Y'),
+                    'judul' => $t->judul,
+                    'penyebab' => $t->deskripsi,
+                    'penanganan' => $t->catatan ?? '-',
+                    'teknisi' => $t->technician?->nama ?? '-',
+                    'status' => ucfirst($t->status),
+                ])->values() : [],
         ];
     }
 
@@ -232,11 +246,11 @@ class DeviceController extends Controller
             return response()->json([
                 'message' => $message,
                 'device' => $this->deviceData($device->loadMissing([
-                    'category:id,nama,slug', 
-                    'user:id,nama,id_departemen,no_telp', 
-                    'user.department:id,nama', 
+                    'category:id,nama,slug',
+                    'user:id,nama,id_departemen,no_telp',
+                    'user.department:id,nama',
                     'department:id,nama,lantai',
-                    'tickets'
+                    'tickets.technician:id,nama',
                 ])),
             ], $status);
         }

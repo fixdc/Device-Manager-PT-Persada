@@ -50,7 +50,7 @@
         } else {
             // User: aktivitas tiket terbaru milik user maksimal 3 hari terakhir
             $navbarNotifications = \App\Models\Ticket::with(['device:id,nama_device,kode_device', 'technician:id,nama'])
-                ->where('reported_by', $account->id)
+                ->whereHas('reporter', fn ($q) => $q->where('id', $account->id))
                 ->where('updated_at', '>=', $threeDaysAgo)
                 ->latest('updated_at')
                 ->limit(6)

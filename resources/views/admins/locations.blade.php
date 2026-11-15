@@ -37,7 +37,7 @@
             {{-- Header Judul & Total Badge --}}
             <div class="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
-                    <h1 class="text-2xl font-bold text-slate-900">Kelola Lokasi</h1>
+                    <h1 class="text-3xl font-bold text-slate-900">Kelola Lokasi</h1>
                     <p class="mt-1 text-sm text-slate-600">Otorisasi ruang, lantai, dan alokasi zonasi operasional P-TAMS</p>
                 </div>
                 <div class="flex items-center gap-4">
@@ -57,7 +57,7 @@
                     <span class="absolute inset-y-0 left-0 flex items-center pl-3">
                         <svg class="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                     </span>
-                    <input type="text" x-model="search" placeholder="Cari nama lokasi atau lantai..." class="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-4 text-sm placeholder-slate-400 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#10254a]">
+                    <input type="text" x-model="search" placeholder="Cari nama lokasi atau nomor lantai..." class="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-4 text-sm placeholder-slate-400 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#10254a]">
                 </div>
             </div>
 
@@ -79,7 +79,7 @@
                                 <tr class="hover:bg-slate-50/50">
                                     <td class="px-6 py-4 font-medium text-slate-900" x-text="index + 1"></td>
                                     <td class="px-6 py-4">
-                                        <div class="font-semibold text-slate-900" x-text="loc.label"></div>
+                                        <div class="font-semibold text-slate-900" x-text="formatLocationLabel(loc)"></div>
                                     </td>
                                     <td class="px-6 py-4" x-text="loc.devices_count"></td>
                                     <td class="px-6 py-4 font-mono text-xs text-slate-500" x-text="loc.slug"></td>
@@ -127,8 +127,18 @@
                     </div>
 
                     <div>
-                        <label class="block text-xs font-medium text-slate-700 mb-1">Lantai / Gedung</label>
-                        <input type="text" x-model="form.lantai" placeholder="Contoh: Lantai 1" required class="w-full rounded-lg border border-slate-200 p-2.5 text-sm focus:border-transparent focus:ring-2 focus:ring-[#10254a]">
+                        <label class="block text-xs font-medium text-slate-700 mb-1">Lantai</label>
+                        <input type="number"
+                               inputmode="numeric"
+                               min="1"
+                               step="1"
+                               x-model="form.lantai"
+                               @input="form.lantai = String($event.target.value).replace(/[^0-9]/g, '')"
+                               @keydown="if (['e', 'E', '+', '-', '.', ','].includes($event.key)) $event.preventDefault()"
+                               placeholder="Contoh: 1"
+                               required
+                               class="w-full rounded-lg border border-slate-200 p-2.5 text-sm focus:border-transparent focus:ring-2 focus:ring-[#10254a]">
+                        <p class="mt-1 text-[11px] text-slate-400">Masukkan nomor lantai berupa angka saja (misal: 1, 2, 3).</p>
                     </div>
                 </div>
 
@@ -145,7 +155,7 @@
         <div x-show="confirmTarget" @click="confirmTarget = null" class="absolute inset-0 bg-slate-900/50"></div>
         <div x-show="confirmTarget" class="relative w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
             <h3 class="text-lg font-bold text-slate-900">Konfirmasi Hapus Lokasi</h3>
-            <p class="mt-2 text-sm text-slate-600">Yakin ingin menghapus lokasi <strong x-text="confirmTarget?.label"></strong>? Lokasi yang masih digunakan perangkat atau pengguna tidak dapat dihapus.</p>
+            <p class="mt-2 text-sm text-slate-600">Yakin ingin menghapus lokasi <strong x-text="confirmTarget ? formatLocationLabel(confirmTarget) : ''"></strong>? Lokasi yang masih digunakan perangkat atau pengguna tidak dapat dihapus.</p>
             <div class="mt-6 flex justify-end gap-3">
                 <button type="button" @click="confirmTarget = null" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700">Batal</button>
                 <button type="button" @click="executeDelete" class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700">Ya, Hapus</button>
@@ -160,6 +170,7 @@
 <script>
     document.addEventListener('alpine:init', () => {
         Alpine.data('locationsPage', (initialLocations, storeUrl, updateUrlTpl, destroyUrlTpl, csrfToken) => ({
+            sidebarOpen: false,
             locations: initialLocations,
             search: '',
             modalOpen: false,
@@ -169,10 +180,22 @@
             confirmTarget: null,
             toastMsg: '',
 
+            formatLocationLabel(loc) {
+                const floorDigits = String(loc.lantai ?? '').replace(/[^0-9]/g, '');
+                if (floorDigits) {
+                    return `${loc.nama} — Lantai ${floorDigits}`;
+                }
+                return loc.label || `${loc.nama} — ${loc.lantai}`;
+            },
+
             get filteredLocations() {
                 if (!this.search.trim()) return this.locations;
                 const q = this.search.toLowerCase();
-                return this.locations.filter(l => l.nama.toLowerCase().includes(q) || l.lantai.toLowerCase().includes(q));
+                return this.locations.filter(l =>
+                    String(l.nama ?? '').toLowerCase().includes(q) ||
+                    String(l.lantai ?? '').toLowerCase().includes(q) ||
+                    `lantai ${l.lantai ?? ''}`.toLowerCase().includes(q)
+                );
             },
 
             openAdd() {
@@ -183,22 +206,34 @@
 
             openEdit(loc) {
                 this.mode = 'edit';
-                this.form = { id: loc.id, nama: loc.nama, lantai: loc.lantai };
+                const floorDigits = String(loc.lantai ?? '').replace(/[^0-9]/g, '');
+                this.form = { id: loc.id, nama: loc.nama, lantai: floorDigits };
                 this.modalOpen = true;
             },
 
             async submitForm() {
                 if (this.saving) return;
+
+                const cleanFloor = String(this.form.lantai ?? '').replace(/[^0-9]/g, '');
+                if (!cleanFloor) {
+                    this.showToast('Nomor lantai wajib diisi dengan angka.');
+                    return;
+                }
+
                 this.saving = true;
 
                 const url = this.mode === 'add' ? storeUrl : updateUrlTpl.replace('__ID__', this.form.id);
                 const method = this.mode === 'add' ? 'POST' : 'PUT';
+                const payload = {
+                    ...this.form,
+                    lantai: cleanFloor,
+                };
 
                 try {
                     const res = await fetch(url, {
                         method: method,
                         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
-                        body: JSON.stringify(this.form)
+                        body: JSON.stringify(payload)
                     });
                     const data = await res.json();
                     if (!res.ok) {

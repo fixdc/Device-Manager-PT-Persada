@@ -462,11 +462,6 @@
                                     </div>
                                 @endforeach
                             </div>
-
-                            <div class="flex items-center justify-between border-t border-slate-100 pt-3 text-[11px]">
-                                <span class="text-slate-400">SOP Pemeliharaan Sarana IT v4.2</span>
-                                <a href="#" class="font-bold text-slate-800 transition-colors hover:text-blue-600">Unduh PDF SOP</a>
-                            </div>
                         </div>
                     </div>
                 </div>

@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -25,13 +27,15 @@ class AuthController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $credentials = $request->validate([
-            'email' => ['required', 'email', 'max:255'],
+        $validated = $request->validate([
+            'email' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string'],
         ]);
-        $credentials['email'] = Str::lower($credentials['email']);
 
-        $key = Str::transliterate($credentials['email'].'|'.$request->ip());
+        $loginInput = trim($validated['email']);
+        $normalizedInput = Str::lower($loginInput);
+        $remember = $request->boolean('remember');
+        $key = Str::transliterate($normalizedInput.'|'.$request->ip());
 
         if (RateLimiter::tooManyAttempts($key, self::MAX_LOGIN_ATTEMPTS)) {
             throw ValidationException::withMessages([
@@ -39,11 +43,38 @@ class AuthController extends Controller
             ]);
         }
 
-        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+        $authenticated = false;
+
+        // 1. Jika input format email, langsung gunakan Auth::attempt standar
+        if (filter_var($loginInput, FILTER_VALIDATE_EMAIL)) {
+            $authenticated = Auth::attempt([
+                'email' => $normalizedInput,
+                'password' => $validated['password'],
+            ], $remember);
+        } else {
+            // 2. Jika input berupa nama, cek kolom 'nama' (atau 'name')
+            $nameColumn = Schema::hasColumn('users', 'nama') ? 'nama' : 'name';
+
+            $candidates = User::query()
+                ->whereRaw("LOWER(TRIM({$nameColumn})) = ?", [$normalizedInput])
+                ->get();
+
+            foreach ($candidates as $candidate) {
+                if (Auth::attempt([
+                    'email' => $candidate->email,
+                    'password' => $validated['password'],
+                ], $remember)) {
+                    $authenticated = true;
+                    break;
+                }
+            }
+        }
+
+        if (! $authenticated) {
             RateLimiter::hit($key, 60);
 
             throw ValidationException::withMessages([
-                'email' => 'Email atau kata sandi tidak sesuai.',
+                'email' => 'Email/nama atau kata sandi tidak sesuai.',
             ]);
         }
 

@@ -11,22 +11,42 @@
     $icon = fn ($key, $class = 'h-4 w-4') => new \Illuminate\Support\HtmlString(
         '<svg class="'.$class.'" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="'.$ic[$key].'"/></svg>'
     );
+
+    $departmentOptions = collect($departments)->map(function ($dept) {
+        $rawLantaiOpt = trim((string) ($dept->lantai ?? ''));
+        $lantaiOpt = $rawLantaiOpt !== ''
+            ? (stripos($rawLantaiOpt, 'lantai') === 0 ? $rawLantaiOpt : 'Lantai '.$rawLantaiOpt)
+            : '-';
+
+        return [
+            'id' => $dept->id,
+            'label' => $dept->nama.' — '.$lantaiOpt,
+        ];
+    })->values();
+
+    $userOptions = collect($users)->map(fn ($usr) => [
+        'id' => $usr->id,
+        'nama' => $usr->nama,
+        'email' => $usr->email ?? '',
+    ])->values();
 @endphp
 
 <div x-data="devicesPage(
         @js($devices), 
         @js($categories),
+        @js($departmentOptions),
+        @js($userOptions),
         @js(route('admin.device.store')), 
         @js(route('admin.device.update', ['device' => '__ID__'])), 
         @js(route('admin.device.destroy', ['device' => '__ID__'])), 
         @js(csrf_token()),
         @js(request('search', ''))
     )"
-     @keydown.escape.window="modalOpen = false; detail = null; confirmTarget = null; sidebarOpen = false"
+     @keydown.escape.window="deptDropdownOpen = false; userDropdownOpen = false; modalOpen = false; detail = null; confirmTarget = null; sidebarOpen = false"
      class="relative flex h-screen overflow-hidden bg-[#fafafa] text-slate-800">
 
     {{-- Sidebar --}}
-    <x-sidebar active="device" />
+    <x-sidebar active="device" role="admin" />
 
     {{-- KONTEN UTAMA --}}
     <div class="flex min-w-0 flex-1 flex-col">
@@ -39,7 +59,7 @@
             {{-- Judul + Tombol Tambah --}}
             <div class="mb-6 flex items-start justify-between gap-4">
                 <div>
-                    <h1 class="text-2xl font-bold text-slate-900">Device Manager</h1>
+                    <h1 class="text-3xl font-bold text-slate-900">Device Manager</h1>
                     <p class="mt-1 text-sm text-slate-600">Pantau dan kelola seluruh perangkat disini</p>
                 </div>
                 <button @click="openAdd()" class="flex shrink-0 items-center gap-2 rounded-lg bg-[#10254a] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0b1b3a]">
@@ -263,9 +283,9 @@
                                         <tr><td class="py-2.5 px-3 font-medium text-slate-600">Merek</td><td class="py-2.5 px-3 text-slate-900" x-text="detail.merek"></td></tr>
                                         <tr><td class="py-2.5 px-3 font-medium text-slate-600">Model</td><td class="py-2.5 px-3 text-slate-900" x-text="detail.model"></td></tr>
                                         <tr><td class="py-2.5 px-3 font-medium text-slate-600">Serial Number</td><td class="py-2.5 px-3 text-slate-900" x-text="detail.sn"></td></tr>
+                                        <tr><td class="py-2.5 px-3 font-medium text-slate-600">Departemen</td><td class="py-2.5 px-3 text-slate-900" x-text="detail.departemen || detail.departemen_pj"></td></tr>
                                         <tr><td class="py-2.5 px-3 font-medium text-slate-600">Lokasi</td><td class="py-2.5 px-3 text-slate-900" x-text="detail.lokasi"></td></tr>
                                         <tr><td class="py-2.5 px-3 font-medium text-slate-600">Operator Device</td><td class="py-2.5 px-3 text-slate-900" x-text="detail.pj"></td></tr>
-                                        <tr><td class="py-2.5 px-3 font-medium text-slate-600">Departemen</td><td class="py-2.5 px-3 text-slate-900" x-text="detail.departemen_pj"></td></tr>
                                         <tr><td class="py-2.5 px-3 font-medium text-slate-600">Tanggal Pengadaan</td><td class="py-2.5 px-3 text-slate-900" x-text="detail.tanggal"></td></tr>
                                         <tr><td class="py-2.5 px-3 font-medium text-slate-600">Spesifikasi / Deskripsi</td><td class="py-2.5 px-3 text-slate-900" x-text="detail.spesifikasi || '-'"></td></tr>
                                     </tbody>
@@ -302,9 +322,11 @@
                              class="space-y-4">
                             <template x-for="(d, i) in detail.damages" :key="i">
                                 <div class="rounded-xl border border-slate-200 p-4 space-y-2 bg-slate-50">
-                                    <div class="flex items-center justify-between">
+                                    <div class="flex items-center justify-between gap-2">
                                         <h5 class="text-sm font-bold text-slate-900" x-text="d.judul"></h5>
-                                        <span class="text-xs font-semibold px-2.5 py-1 rounded bg-amber-100 text-amber-700" x-text="d.status"></span>
+                                        <span class="text-xs font-semibold px-2.5 py-1 rounded-full shrink-0"
+                                              :class="ticketStatusStyle[String(d.status || '').toLowerCase()]?.badge || 'bg-slate-100 text-slate-700'"
+                                              x-text="ticketStatusStyle[String(d.status || '').toLowerCase()]?.label || d.status"></span>
                                     </div>
                                     <p class="text-xs text-slate-600"><strong class="text-slate-700">Penyebab/Keluhan:</strong> <span x-text="d.penyebab"></span></p>
                                     <p class="text-xs text-slate-600"><strong class="text-slate-700">Penanganan:</strong> <span x-text="d.penanganan"></span></p>
@@ -326,15 +348,21 @@
                              x-transition:enter-end="opacity-100 translate-y-0"
                              class="space-y-3">
                             <template x-for="(t, i) in detail.tickets" :key="i">
-                                <div class="rounded-xl border border-slate-200 p-4 flex justify-between items-center bg-white shadow-sm">
-                                    <div class="space-y-1">
+                                <div class="rounded-xl border border-slate-200 p-4 flex justify-between items-center gap-4 bg-white shadow-sm">
+                                    <div class="space-y-1 min-w-0">
                                         <div class="text-xs font-mono font-semibold text-slate-500" x-text="t.kode"></div>
-                                        <div class="text-sm font-bold text-slate-900" x-text="t.subjek"></div>
+                                        <div class="text-sm font-bold text-slate-900 truncate" x-text="t.subjek"></div>
                                         <div class="text-[11px] text-slate-400" x-text="t.tanggal"></div>
                                     </div>
-                                    <div class="text-right space-y-1">
-                                        <span class="inline-block text-xs font-semibold px-2.5 py-1 rounded bg-slate-100 text-slate-700" x-text="t.urgensi"></span>
-                                        <div class="text-xs font-semibold text-emerald-600" x-text="t.status"></div>
+                                    <div class="text-right space-y-1.5 shrink-0">
+                                        <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full"
+                                              :class="urgencyStyle[String(t.urgensi || '').toLowerCase()] || 'bg-slate-100 text-slate-700'"
+                                              x-text="t.urgensi"></span>
+                                        <div>
+                                            <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full"
+                                                  :class="ticketStatusStyle[String(t.status || '').toLowerCase()]?.badge || 'bg-slate-100 text-slate-700'"
+                                                  x-text="ticketStatusStyle[String(t.status || '').toLowerCase()]?.label || t.status"></span>
+                                        </div>
                                     </div>
                                 </div>
                             </template>
@@ -438,26 +466,114 @@
                         </select>
                     </div>
 
-                    {{-- Lokasi / Departemen --}}
-                    <div>
-                        <label class="block text-xs font-medium text-slate-700 mb-1">Lokasi / Departemen</label>
-                        <select x-model="form.id_departemen" required class="w-full rounded-lg border border-slate-200 p-2.5 text-sm focus:ring-2 focus:ring-[#10254a]">
-                            <option value="">Pilih Lokasi</option>
-                            @foreach ($departments as $dept)
-                                <option value="{{ $dept->id }}">{{ $dept->nama }} — {{ $dept->lantai }}</option>
-                            @endforeach
-                        </select>
+                    {{-- Departemen & Lokasi (Searchable Dropdown) --}}
+                    <div class="relative" @click.outside="deptDropdownOpen = false">
+                        <label class="block text-xs font-medium text-slate-700 mb-1">Departemen & Lokasi</label>
+                        <input type="text" x-model="form.id_departemen" required class="sr-only" tabindex="-1" aria-hidden="true">
+
+                        <button type="button"
+                                @click="deptDropdownOpen = !deptDropdownOpen; userDropdownOpen = false; if (deptDropdownOpen) $nextTick(() => $refs.deptSearchInput.focus())"
+                                class="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white p-2.5 text-left text-sm focus:outline-none focus:ring-2 focus:ring-[#10254a]">
+                            <span :class="selectedDepartmentLabel ? 'text-slate-800' : 'text-slate-400'"
+                                  x-text="selectedDepartmentLabel || 'Pilih Departemen / Lokasi'"></span>
+                            <svg class="h-4 w-4 shrink-0 text-slate-400 transition-transform" :class="deptDropdownOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                            </svg>
+                        </button>
+
+                        <div x-show="deptDropdownOpen" x-cloak x-transition
+                             class="absolute z-30 mt-1 w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
+                            <div class="border-b border-slate-100 p-2">
+                                <div class="relative">
+                                    <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-slate-400">
+                                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                                    </span>
+                                    <input type="text"
+                                           x-ref="deptSearchInput"
+                                           x-model="deptSearch"
+                                           placeholder="Cari departemen atau lantai..."
+                                           class="w-full rounded-md border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-2.5 text-xs text-slate-700 focus:border-[#10254a] focus:bg-white focus:outline-none">
+                                </div>
+                            </div>
+                            <ul class="max-h-48 overflow-y-auto py-1 text-sm">
+                                <template x-for="dept in filteredDepartments" :key="dept.id">
+                                    <li>
+                                        <button type="button"
+                                                @click="selectDepartment(dept)"
+                                                class="flex w-full items-center justify-between px-3 py-2 text-left transition-colors hover:bg-slate-100"
+                                                :class="String(form.id_departemen) === String(dept.id) ? 'bg-slate-100 font-semibold text-[#10254a]' : 'text-slate-700'">
+                                            <span x-text="dept.label"></span>
+                                            <svg x-show="String(form.id_departemen) === String(dept.id)" class="h-4 w-4 text-[#10254a]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                                            </svg>
+                                        </button>
+                                    </li>
+                                </template>
+                                <li x-show="!filteredDepartments.length" class="px-3 py-3 text-center text-xs text-slate-400">
+                                    Departemen / lokasi tidak ditemukan.
+                                </li>
+                            </ul>
+                        </div>
                     </div>
 
-                    {{-- Penanggung Jawab (User) --}}
-                    <div>
+                    {{-- Penanggung Jawab (User - Searchable Dropdown) --}}
+                    <div class="relative" @click.outside="userDropdownOpen = false">
                         <label class="block text-xs font-medium text-slate-700 mb-1">Penanggung Jawab (User)</label>
-                        <select x-model="form.id_user" class="w-full rounded-lg border border-slate-200 p-2.5 text-sm focus:ring-2 focus:ring-[#10254a]">
-                            <option value="">Pilih User</option>
-                            @foreach ($users as $usr)
-                                <option value="{{ $usr->id }}">{{ $usr->nama }}</option>
-                            @endforeach
-                        </select>
+
+                        <button type="button"
+                                @click="userDropdownOpen = !userDropdownOpen; deptDropdownOpen = false; if (userDropdownOpen) $nextTick(() => $refs.userSearchInput.focus())"
+                                class="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white p-2.5 text-left text-sm focus:outline-none focus:ring-2 focus:ring-[#10254a]">
+                            <span :class="selectedUserLabel ? 'text-slate-800' : 'text-slate-400'"
+                                  x-text="selectedUserLabel || 'Pilih User'"></span>
+                            <svg class="h-4 w-4 shrink-0 text-slate-400 transition-transform" :class="userDropdownOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                            </svg>
+                        </button>
+
+                        <div x-show="userDropdownOpen" x-cloak x-transition
+                             class="absolute z-30 mt-1 w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
+                            <div class="border-b border-slate-100 p-2">
+                                <div class="relative">
+                                    <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-slate-400">
+                                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                                    </span>
+                                    <input type="text"
+                                           x-ref="userSearchInput"
+                                           x-model="userSearch"
+                                           placeholder="Cari nama atau email user..."
+                                           class="w-full rounded-md border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-2.5 text-xs text-slate-700 focus:border-[#10254a] focus:bg-white focus:outline-none">
+                                </div>
+                            </div>
+                            <ul class="max-h-48 overflow-y-auto py-1 text-sm">
+                                <li>
+                                    <button type="button"
+                                            @click="selectUser(null)"
+                                            class="flex w-full items-center justify-between px-3 py-2 text-left text-xs text-slate-500 transition-colors hover:bg-slate-100"
+                                            :class="!form.id_user ? 'bg-slate-100 font-semibold text-slate-700' : ''">
+                                        <span>— Tanpa Penanggung Jawab —</span>
+                                    </button>
+                                </li>
+                                <template x-for="usr in filteredUsers" :key="usr.id">
+                                    <li>
+                                        <button type="button"
+                                                @click="selectUser(usr)"
+                                                class="flex w-full items-center justify-between px-3 py-2 text-left transition-colors hover:bg-slate-100"
+                                                :class="String(form.id_user) === String(usr.id) ? 'bg-slate-100 font-semibold text-[#10254a]' : 'text-slate-700'">
+                                            <div>
+                                                <div x-text="usr.nama"></div>
+                                                <div x-show="usr.email" class="text-[11px] font-normal text-slate-400" x-text="usr.email"></div>
+                                            </div>
+                                            <svg x-show="String(form.id_user) === String(usr.id)" class="h-4 w-4 text-[#10254a]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                                            </svg>
+                                        </button>
+                                    </li>
+                                </template>
+                                <li x-show="!filteredUsers.length" class="px-3 py-3 text-center text-xs text-slate-400">
+                                    User tidak ditemukan.
+                                </li>
+                            </ul>
+                        </div>
                     </div>
 
                     {{-- Deskripsi / Spesifikasi --}}
@@ -536,10 +652,17 @@
 
 <script>
     document.addEventListener('alpine:init', () => {
-        Alpine.data('devicesPage', (initialDevices, categoriesList, storeUrl, updateUrlTpl, destroyUrlTpl, csrfToken, initialSearch = '') => ({
+        Alpine.data('devicesPage', (initialDevices, categoriesList, departmentsList, usersList, storeUrl, updateUrlTpl, destroyUrlTpl, csrfToken, initialSearch = '') => ({
+            sidebarOpen: false,
             devices: initialDevices,
             categories: categoriesList,
+            departments: departmentsList,
+            users: usersList,
             search: initialSearch || '',
+            deptDropdownOpen: false,
+            deptSearch: '',
+            userDropdownOpen: false,
+            userSearch: '',
             modalOpen: false,
             mode: 'add',
             form: { 
@@ -574,10 +697,71 @@
                 rusak: { label: 'Rusak', bg: 'bg-rose-100 text-rose-700', text: 'text-rose-500', dot: 'bg-rose-500' },
             },
 
+            ticketStatusStyle: {
+                open:       { label: 'Menunggu (Open)', badge: 'bg-sky-100 text-sky-700' },
+                confirmed:  { label: 'Dikonfirmasi',    badge: 'bg-amber-100 text-amber-700' },
+                process:    { label: 'Diproses',        badge: 'bg-indigo-100 text-indigo-700' },
+                completed:  { label: 'Selesai',         badge: 'bg-emerald-100 text-emerald-700' },
+                failed:     { label: 'Gagal / Rusak',   badge: 'bg-rose-100 text-rose-700' },
+                canceled:   { label: 'Dibatalkan',      badge: 'bg-rose-100 text-rose-700' },
+                selesai:    { label: 'Selesai',         badge: 'bg-emerald-100 text-emerald-700' },
+                diproses:   { label: 'Diproses',        badge: 'bg-indigo-100 text-indigo-700' },
+                menunggu:   { label: 'Menunggu',        badge: 'bg-sky-100 text-sky-700' },
+                dibatalkan: { label: 'Dibatalkan',      badge: 'bg-rose-100 text-rose-700' },
+            },
+
+            urgencyStyle: {
+                low:      'bg-slate-100 text-slate-700',
+                normal:   'bg-sky-100 text-sky-700',
+                medium:   'bg-amber-100 text-amber-700',
+                high:     'bg-orange-100 text-orange-700',
+                critical: 'bg-rose-100 text-rose-700',
+                urgent:   'bg-rose-100 text-rose-700',
+            },
+
             get filteredDevices() {
                 if (!this.search.trim()) return this.devices;
                 const q = this.search.toLowerCase();
                 return this.devices.filter(d => d.nama.toLowerCase().includes(q) || d.kode.toLowerCase().includes(q));
+            },
+
+            get filteredDepartments() {
+                const q = this.deptSearch.trim().toLowerCase();
+                if (!q) return this.departments;
+                return this.departments.filter(d => d.label.toLowerCase().includes(q));
+            },
+
+            get selectedDepartmentLabel() {
+                if (!this.form.id_departemen) return '';
+                const found = this.departments.find(d => String(d.id) === String(this.form.id_departemen));
+                return found ? found.label : '';
+            },
+
+            get filteredUsers() {
+                const q = this.userSearch.trim().toLowerCase();
+                if (!q) return this.users;
+                return this.users.filter(u =>
+                    u.nama.toLowerCase().includes(q) ||
+                    (u.email && u.email.toLowerCase().includes(q))
+                );
+            },
+
+            get selectedUserLabel() {
+                if (!this.form.id_user) return '';
+                const found = this.users.find(u => String(u.id) === String(this.form.id_user));
+                return found ? found.nama : '';
+            },
+
+            selectDepartment(dept) {
+                this.form.id_departemen = dept ? dept.id : '';
+                this.deptDropdownOpen = false;
+                this.deptSearch = '';
+            },
+
+            selectUser(usr) {
+                this.form.id_user = usr ? usr.id : '';
+                this.userDropdownOpen = false;
+                this.userSearch = '';
             },
 
             clearSearch() {
@@ -618,6 +802,10 @@
 
             openAdd() {
                 this.mode = 'add';
+                this.deptDropdownOpen = false;
+                this.deptSearch = '';
+                this.userDropdownOpen = false;
+                this.userSearch = '';
                 this.form = { 
                     id: null, 
                     kode_device: '', 
@@ -638,6 +826,10 @@
 
             openEdit(device) {
                 this.mode = 'edit';
+                this.deptDropdownOpen = false;
+                this.deptSearch = '';
+                this.userDropdownOpen = false;
+                this.userSearch = '';
                 this.form = { 
                     id: device.id, 
                     kode_device: device.kode, 
@@ -669,6 +861,11 @@
 
             async submitForm(event) {
                 if (this.saving) return;
+                if (!this.form.id_departemen) {
+                    this.showToast('Silakan pilih Departemen & Lokasi terlebih dahulu.');
+                    this.deptDropdownOpen = true;
+                    return;
+                }
                 this.saving = true;
 
                 const url = this.mode === 'add' ? storeUrl : updateUrlTpl.replace('__ID__', this.form.id);
