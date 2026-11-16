@@ -303,12 +303,6 @@
                                                 <span class="inline-block px-3 py-1 rounded-full text-xs font-semibold" :class="statusStyle[detail.status]?.bg || 'bg-slate-100 text-slate-700'" x-text="statusStyle[detail.status]?.label || detail.status"></span>
                                             </td>
                                         </tr>
-                                        <tr>
-                                            <td class="py-2.5 px-3 font-medium text-slate-600">Status Penggunaan</td>
-                                            <td class="py-2.5 px-3">
-                                                <span class="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">Sedang Digunakan</span>
-                                            </td>
-                                        </tr>
                                     </tbody>
                                 </table>
                             </div>

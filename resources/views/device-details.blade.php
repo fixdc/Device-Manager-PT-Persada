@@ -137,25 +137,7 @@
                     </div>
                 @endforeach
             </div>
-
-            {{-- Status Perangkat --}}
-            <h2 class="mb-4 mt-10 text-base font-semibold text-red-700">Status Perangkat</h2>
-            <div class="space-y-4 text-sm text-slate-600">
-                <div class="flex items-center gap-4">
-                    <span class="shrink-0">Kondisi Perangkat</span>
-                    <span class="flex-1 border-b border-dotted border-slate-300"></span>
-                    <span class="rounded-full px-5 py-1.5 text-sm font-semibold 
-                        {{ $deviceData['status'] === 'aktif' ? 'bg-green-200 text-green-700' : ($deviceData['status'] === 'perbaikan' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700') }}">
-                        {{ $deviceData['status'] === 'aktif' ? 'Baik' : ucfirst($deviceData['status']) }}
-                    </span>
-                </div>
-                <div class="flex items-center gap-4">
-                    <span class="shrink-0">Status Penggunaan</span>
-                    <span class="flex-1 border-b border-dotted border-slate-300"></span>
-                    <span class="rounded-full bg-blue-100 px-5 py-1.5 text-sm font-semibold text-blue-700">Sedang Digunakan</span>
-                </div>
-            </div>
-
+ 
             {{-- Riwayat Perbaikan / Ticket --}}
             <h2 class="mb-4 mt-10 text-base font-semibold text-red-700">Riwayat Perbaikan / Ticket</h2>
 

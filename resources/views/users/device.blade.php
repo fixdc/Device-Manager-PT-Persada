@@ -187,9 +187,12 @@
                                  class="rounded-3xl border border-slate-200 bg-white px-5 py-8 shadow-sm sm:px-8 md:px-10 md:py-10">
 
                             {{-- Judul --}}
-                            <div class="text-center">
+                            <div class="text-center justify-center align-middle">
                                 <h1 class="text-3xl font-bold text-slate-900 md:text-4xl">{{ $device['nama'] }}</h1>
                                 <p class="mt-2 text-base text-slate-500">{{ $device['id'] }} &middot; {{ $device['kategori'] }}</p>
+                                <div class="mt-3">
+                                    <span class="rounded-full px-5 py-1.5 text-sm font-semibold {{ $conditionStyle[$device['kondisi']] ?? 'bg-slate-100 text-slate-600' }}">{{ $device['kondisi'] }}</span>
+                                </div>
                             </div>
 
                             {{-- Informasi perangkat --}}
@@ -205,23 +208,6 @@
                                             <span class="{{ $value ? 'text-slate-600' : 'text-slate-400' }}">{{ $value ?: 'Belum diisi' }}</span>
                                         </div>
                                     @endforeach
-                                </div>
-                            </div>
-
-                            {{-- Status perangkat --}}
-                            <div class="mt-10">
-                                <h2 class="text-lg font-semibold text-red-700">Status Perangkat</h2>
-                                <div class="mt-5 space-y-4">
-                                    <div class="flex items-center gap-4">
-                                        <span class="shrink-0 text-slate-700">Kondisi Perangkat</span>
-                                        <span class="flex-1 border-t border-dotted border-slate-300"></span>
-                                        <span class="rounded-full px-5 py-1.5 text-sm font-semibold {{ $conditionStyle[$device['kondisi']] ?? 'bg-slate-100 text-slate-600' }}">{{ $device['kondisi'] }}</span>
-                                    </div>
-                                    <div class="flex items-center gap-4">
-                                        <span class="shrink-0 text-slate-700">Status Penggunaan</span>
-                                        <span class="flex-1 border-t border-dotted border-slate-300"></span>
-                                        <span class="rounded-full px-5 py-1.5 text-sm font-semibold {{ $usageStyle[$device['penggunaan']] ?? 'bg-slate-100 text-slate-600' }}">{{ $device['penggunaan'] }}</span>
-                                    </div>
                                 </div>
                             </div>
 
