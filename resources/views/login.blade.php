@@ -38,25 +38,12 @@
                     <input type="password" name="password" id="password" placeholder="••••••••••••••••" required autocomplete="current-password"
                         class="w-full px-5 py-3.5 rounded-full border border-gray-100 bg-white focus:border-[#6F75FF] focus:ring-1 focus:ring-[#6F75FF] outline-none transition-all text-sm text-gray-800 shadow-sm placeholder:text-gray-400">
                 </div>
-
-                <label class="flex items-center gap-2 pl-1 text-xs font-medium text-gray-600">
-                    <input type="checkbox" name="remember" value="1" class="rounded border-gray-300 text-[#14274E] focus:ring-[#14274E]">
-                    Ingat saya
-                </label>
-
                 <!-- Sign In Submit -->
                 <div class="pt-3">
                     <button type="submit" class="w-full flex items-center justify-center gap-2 bg-[#14274E] hover:bg-[#161835] text-white font-semibold py-3.5 px-4 rounded-full transition-all duration-200 shadow-[0_8px_20px_rgba(111,117,255,0.3)]">
                         Masuk
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
                     </button>
-                </div>
-
-                <!-- Forgot Password Link -->
-                <div class="mt-4">
-                    <a href="#" class="text-xs font-medium text-[#14274E] hover:text-[#5A60E5] transition-colors ml-1">
-                        Lupa Kata Sandi?
-                    </a>
                 </div>
             </form>
         </div>

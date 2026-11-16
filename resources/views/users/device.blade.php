@@ -151,12 +151,14 @@
 
                     {{-- Pilihan perangkat (hanya tampil kalau lebih dari satu) --}}
                     @if (count($devices) > 1)
-                        <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Pilih perangkat">
+                        <div class="flex w-full flex-nowrap items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                            role="tablist"
+                            aria-label="Pilih perangkat">
                             @foreach ($devices as $device)
                                 <button type="button" role="tab"
                                         @click="current = '{{ $device['id'] }}'; currentDbId = '{{ $device['db_id'] }}'"
                                         :aria-selected="current === '{{ $device['id'] }}'"
-                                        class="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-colors"
+                                        class="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2 text-sm font-semibold transition-colors"
                                         :class="current === '{{ $device['id'] }}' ? 'border-[#10254a] bg-[#10254a] text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'">
                                     {{ $icon('monitor') }}
                                     {{ $device['nama'] }}

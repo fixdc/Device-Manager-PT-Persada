@@ -36,6 +36,14 @@
         'process' => 3,
         default => 4,
     };
+    $stageBarColor = match ($ticket->status) {
+        'open' => 'bg-rose-400',
+        'confirmed' => 'bg-sky-400',
+        'process' => 'bg-amber-400',
+        'completed' => 'bg-emerald-400',
+        'failed', 'canceled' => 'bg-rose-400',
+        default => 'bg-sky-400',
+    };
 
     $device = $ticket->device;
     $reporter = $ticket->reporter;
@@ -245,12 +253,12 @@
                             <div class="shrink-0 rounded-xl border border-white/15 bg-white/10 p-4 md:w-64">
                                 <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wide text-slate-200">
                                     <span>Tahap Penanganan</span>
-                                    <span class="h-2 w-2 rounded-full {{ $isCanceled ? 'bg-rose-400' : 'bg-amber-400' }}"></span>
+                                    <span class="h-2 w-2 rounded-full {{ $stageBarColor }}"></span>
                                 </div>
                                 <p class="mt-1 text-xs font-bold">Tahap {{ $stageCurrent }} dari {{ $stageTotal }} ({{ $stageNames[$stageCurrent - 1] }})</p>
                                 <div class="mt-2.5 flex gap-1" role="progressbar" aria-valuemin="0" aria-valuemax="{{ $stageTotal }}" aria-valuenow="{{ $stageCurrent }}">
                                     @for ($i = 1; $i <= $stageTotal; $i++)
-                                        <span class="h-1.5 flex-1 rounded-full {{ $i <= $stageCurrent ? ($isCanceled && $i === 2 ? 'bg-rose-400' : 'bg-amber-400') : 'bg-white/20' }}"></span>
+                                        <span class="h-1.5 flex-1 rounded-full {{ $i <= $stageCurrent ? $stageBarColor : 'bg-white/20' }}"></span>
                                     @endfor
                                 </div>
                                 <p class="mt-2 text-[10px] text-slate-300">Status tiket: {{ $statusLabel }}</p>
@@ -427,18 +435,16 @@
                                     <div class="flex items-center gap-3">
                                         <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-100/70 text-blue-700">{{ $icon('phone') }}</span>
                                         <span>
-                                            <span class="block text-xs font-bold text-slate-800">IT Helpdesk Extension</span>
+                                            <span class="block text-xs font-bold text-slate-800">IT Helpdesk</span>
                                             <span class="block text-[10px] text-slate-400">Jam kerja 08:00 - 17:00</span>
                                         </span>
                                     </div>
-                                    <span class="text-xs font-bold text-blue-950">ext. 4022</span>
                                 </a>
                                 <a href="https://wa.me/628112090400" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/60 p-3 transition-colors hover:bg-slate-100/70">
                                     <div class="flex items-center gap-3">
                                         <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-100/70 text-emerald-700">{{ $icon('chat') }}</span>
                                         <span>
-                                            <span class="block text-xs font-bold text-slate-800">Hotline WhatsApp Servis</span>
-                                            <span class="block text-[10px] text-slate-400">Respon cepat kendala aset</span>
+                                            <span class="block text-xs font-bold text-slate-800">WhatsApp</span>
                                         </span>
                                     </div>
                                     <span class="text-[11px] font-bold text-slate-800">+62 811-2090-400</span>

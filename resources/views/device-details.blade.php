@@ -48,8 +48,15 @@
         'device'    => $deviceCode,
     ]);
 
+    // Cek hak akses membuat tiket: Guest (akan redirect login), Admin, atau Operator Device terkait
+    $canCreateTicket = true;
+
     if (auth()->check()) {
-        if (auth()->user()->role === 'admin') {
+        $authUser = auth()->user();
+
+        if ($authUser->role === 'admin') {
+            $canCreateTicket = true;
+
             $adminCreateRoute = \Illuminate\Support\Facades\Route::has('admin.tickets.create')
                 ? 'admin.tickets.create'
                 : (\Illuminate\Support\Facades\Route::has('admin.ticket.create') ? 'admin.ticket.create' : null);
@@ -58,6 +65,18 @@
                 ? route($adminCreateRoute, $queryParams)
                 : url('/admin/tickets/create') . ($queryParams ? '?' . http_build_query($queryParams) : '');
         } else {
+            // Cek kecocokan operator berdasarkan user_id (jika dikirim controller) atau nama operator ($deviceData['pj'])
+            $operatorUserId = $deviceData['user_id'] ?? $deviceData['operator_id'] ?? $deviceData['pj_id'] ?? null;
+
+            if ($operatorUserId !== null) {
+                $canCreateTicket = (int) $operatorUserId === (int) $authUser->id;
+            } else {
+                $operatorName = trim((string) ($deviceData['pj'] ?? ''));
+                $canCreateTicket = $operatorName !== ''
+                    && $operatorName !== 'Belum diisi'
+                    && strcasecmp($operatorName, trim((string) $authUser->nama)) === 0;
+            }
+
             $userCreateRoute = \Illuminate\Support\Facades\Route::has('tickets.create')
                 ? 'tickets.create'
                 : (\Illuminate\Support\Facades\Route::has('user.tickets.create') ? 'user.tickets.create' : null);
@@ -220,13 +239,19 @@
             </div>
         </section>
 
-        {{-- Tombol buat laporan (nonaktif jika masih ada tiket yang berlangsung) --}}
+        {{-- Tombol buat laporan (nonaktif jika ada tiket aktif atau user bukan operator device ini) --}}
         @if ($activeTicket)
             <div class="mb-4 mt-6 flex h-14 w-full cursor-not-allowed items-center justify-center rounded-full border border-slate-200 bg-slate-200 px-4 text-center text-sm font-semibold text-slate-500 sm:h-16 sm:text-base">
                 <span>
                     Tidak Dapat Membuat Laporan — Tiket
                     <span class="font-bold text-slate-700">{{ $activeTicket['kode'] ?? '' }}</span>
                     Sedang Berlangsung
+                </span>
+            </div>
+        @elseif (! $canCreateTicket)
+            <div class="mb-4 mt-6 flex h-14 w-full cursor-not-allowed items-center justify-center rounded-full border border-slate-200 bg-slate-200 px-4 text-center text-sm font-semibold text-slate-500 sm:h-16 sm:text-base">
+                <span>
+                    Tidak Dapat Membuat Laporan — Perangkat Ini Bukan Dioperasikan Oleh Anda
                 </span>
             </div>
         @else

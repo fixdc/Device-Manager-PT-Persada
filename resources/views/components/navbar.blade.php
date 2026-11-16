@@ -28,7 +28,7 @@
         'canceled'  => 'bg-slate-100 text-slate-600',
     ];
 
-    if ($isLoggedIn) {
+    if ($isLoggedIn && $withSidebar) {
         $threeDaysAgo = now()->subDays(3);
 
         if ($isAdmin) {
@@ -182,74 +182,76 @@
                 </a>
             @endif
 
-            {{-- Dropdown Notifikasi (Tiket Terbaru / Aktivitas Terbaru) --}}
-            <div x-data="{ notifOpen: false }"
-                 @click.outside="notifOpen = false"
-                 @keydown.escape.window="notifOpen = false"
-                 class="relative">
-                <button type="button"
-                        @click="notifOpen = !notifOpen"
-                        :aria-expanded="notifOpen"
-                        class="relative inline-flex items-center justify-center rounded-lg p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#10254a]"
-                        aria-label="Notifikasi">
-                    <span class="relative inline-flex">
-                        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
-                        @if ($navbarNotifications->isNotEmpty())
-                            <span style="position: absolute; top: -1px; right: 0;" class="h-2 w-2 rounded-full bg-red-500 ring-2 ring-white"></span>
-                        @endif
-                    </span>
-                </button>
+            @if ($withSidebar)
+                {{-- Dropdown Notifikasi (Tiket Terbaru / Aktivitas Terbaru) --}}
+                <div x-data="{ notifOpen: false }"
+                     @click.outside="notifOpen = false"
+                     @keydown.escape.window="notifOpen = false"
+                     class="relative">
+                    <button type="button"
+                            @click="notifOpen = !notifOpen"
+                            :aria-expanded="notifOpen"
+                            class="relative inline-flex items-center justify-center rounded-lg p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#10254a]"
+                            aria-label="Notifikasi">
+                        <span class="relative inline-flex">
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+                            @if ($navbarNotifications->isNotEmpty())
+                                <span style="position: absolute; top: -1px; right: 0;" class="h-2 w-2 rounded-full bg-red-500 ring-2 ring-white"></span>
+                            @endif
+                        </span>
+                    </button>
 
-                {{-- Popup dropdown merata ke kiri dari ikon lonceng --}}
-                <div x-show="notifOpen"
-                     x-cloak
-                     x-transition.opacity
-                     style="right: 0; left: auto;"
-                     class="fixed inset-x-3 top-16 z-50 mt-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96">
-                    <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                        <div>
-                            <h3 class="text-sm font-bold text-slate-900">
-                                {{ $isAdmin ? 'Tiket Terbaru' : 'Aktivitas Terbaru' }}
-                            </h3>
-                            <p class="text-[11px] text-slate-500">
-                                {{ $isAdmin ? 'Laporan & pembaruan 3 hari terakhir' : 'Perkembangan tiket 3 hari terakhir' }}
-                            </p>
-                        </div>
-                        <a href="{{ $isAdmin ? route('admin.tickets.index') : route('tickets.mine') }}"
-                           class="text-xs font-semibold text-[#10254a] hover:underline">
-                            Lihat semua
-                        </a>
-                    </div>
-
-                    <div class="max-h-80 divide-y divide-slate-100 overflow-y-auto">
-                        @forelse ($navbarNotifications as $item)
-                            <a href="{{ $item['url'] }}"
-                               class="block px-4 py-3 transition-colors hover:bg-slate-50">
-                                <div class="flex items-center justify-between gap-2">
-                                    <span class="font-mono text-[11px] font-bold text-[#10254a]">{{ $item['code'] }}</span>
-                                    <span class="rounded-md px-2 py-0.5 text-[10px] font-semibold {{ $item['badge'] }}">
-                                        {{ $item['status'] }}
-                                    </span>
-                                </div>
-                                <p class="mt-1 line-clamp-1 text-xs font-semibold text-slate-800">{{ $item['title'] }}</p>
-                                <div class="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                                    <span class="truncate">{{ $item['subtitle'] }}</span>
-                                    <span class="shrink-0 text-[10px] text-slate-400">{{ $item['time'] }}</span>
-                                </div>
-                            </a>
-                        @empty
-                            <div class="px-4 py-8 text-center text-xs text-slate-400">
-                                {{ $isAdmin ? 'Tidak ada tiket baru dalam 3 hari terakhir.' : 'Tidak ada aktivitas tiket dalam 3 hari terakhir.' }}
+                    {{-- Popup dropdown merata ke kiri dari ikon lonceng --}}
+                    <div x-show="notifOpen"
+                         x-cloak
+                         x-transition.opacity
+                         style="right: 0; left: auto;"
+                         class="fixed inset-x-3 top-16 z-50 mt-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96">
+                        <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                            <div>
+                                <h3 class="text-sm font-bold text-slate-900">
+                                    {{ $isAdmin ? 'Tiket Terbaru' : 'Aktivitas Terbaru' }}
+                                </h3>
+                                <p class="text-[11px] text-slate-500">
+                                    {{ $isAdmin ? 'Laporan & pembaruan 3 hari terakhir' : 'Perkembangan tiket 3 hari terakhir' }}
+                                </p>
                             </div>
-                        @endforelse
+                            <a href="{{ $isAdmin ? route('admin.tickets.index') : route('tickets.mine') }}"
+                               class="text-xs font-semibold text-[#10254a] hover:underline">
+                                Lihat semua
+                            </a>
+                        </div>
+
+                        <div class="max-h-80 divide-y divide-slate-100 overflow-y-auto">
+                            @forelse ($navbarNotifications as $item)
+                                <a href="{{ $item['url'] }}"
+                                   class="block px-4 py-3 transition-colors hover:bg-slate-50">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="font-mono text-[11px] font-bold text-[#10254a]">{{ $item['code'] }}</span>
+                                        <span class="rounded-md px-2 py-0.5 text-[10px] font-semibold {{ $item['badge'] }}">
+                                            {{ $item['status'] }}
+                                        </span>
+                                    </div>
+                                    <p class="mt-1 line-clamp-1 text-xs font-semibold text-slate-800">{{ $item['title'] }}</p>
+                                    <div class="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                                        <span class="truncate">{{ $item['subtitle'] }}</span>
+                                        <span class="shrink-0 text-[10px] text-slate-400">{{ $item['time'] }}</span>
+                                    </div>
+                                </a>
+                            @empty
+                                <div class="px-4 py-8 text-center text-xs text-slate-400">
+                                    {{ $isAdmin ? 'Tidak ada tiket baru dalam 3 hari terakhir.' : 'Tidak ada aktivitas tiket dalam 3 hari terakhir.' }}
+                                </div>
+                            @endforelse
+                        </div>
                     </div>
                 </div>
-            </div>
 
-            {{-- Tombol Pengaturan Akun (Ganti Email & Password) --}}
-            <button type="button" @click="openModal('profile')" class="rounded-lg p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#10254a]" aria-label="Pengaturan akun">
-                <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.3 4.3c.4-1.8 3-1.8 3.4 0a1.7 1.7 0 002.5 1.1c1.6-.9 3.3.8 2.4 2.4a1.7 1.7 0 001 2.5c1.8.4 1.8 3 0 3.4a1.7 1.7 0 00-1 2.5c.9 1.6-.8 3.3-2.4 2.4a1.7 1.7 0 00-2.5 1.1c-.4 1.8-3 1.8-3.4 0a1.7 1.7 0 00-2.5-1.1c-1.6.9-3.3-.8-2.4-2.4a1.7 1.7 0 00-1-2.5c-1.8-.4-1.8-3 0-3.4a1.7 1.7 0 001-2.5c-.9-1.6.8-3.3 2.4-2.4a1.7 1.7 0 002.5-1.1z"/><circle cx="12" cy="12" r="3" stroke-width="1.8"/></svg>
-            </button>
+                {{-- Tombol Pengaturan Akun (Ganti Email & Password) --}}
+                <button type="button" @click="openModal('profile')" class="rounded-lg p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#10254a]" aria-label="Pengaturan akun">
+                    <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.3 4.3c.4-1.8 3-1.8 3.4 0a1.7 1.7 0 002.5 1.1c1.6-.9 3.3.8 2.4 2.4a1.7 1.7 0 001 2.5c1.8.4 1.8 3 0 3.4a1.7 1.7 0 00-1 2.5c.9 1.6-.8 3.3-2.4 2.4a1.7 1.7 0 00-2.5 1.1c-.4 1.8-3 1.8-3.4 0a1.7 1.7 0 00-2.5-1.1c-1.6.9-3.3-.8-2.4-2.4a1.7 1.7 0 00-1-2.5c-1.8-.4-1.8-3 0-3.4a1.7 1.7 0 001-2.5c-.9-1.6.8-3.3 2.4-2.4a1.7 1.7 0 002.5-1.1z"/><circle cx="12" cy="12" r="3" stroke-width="1.8"/></svg>
+                </button>
+            @endif
 
             <button type="button" @click="openModal('profile')" class="flex items-center gap-2.5 rounded-lg p-1 text-left transition-colors hover:bg-slate-50">
                 <span x-text="initials(profile.nama)" class="flex h-9 w-9 items-center justify-center rounded-full bg-[#10254a] text-xs font-bold text-white"></span>

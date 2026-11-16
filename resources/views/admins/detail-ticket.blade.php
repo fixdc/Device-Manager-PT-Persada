@@ -55,7 +55,7 @@
         : trim((string) ($ticket->repairHistory?->tindakan ?: ($ticket->catatan ?: 'Belum ada ringkasan tindakan perbaikan.')));
 @endphp
 
-<div class="flex h-screen overflow-hidden bg-[#fafafa] text-slate-800">
+<div x-data="{ sidebarOpen: false }" class="flex h-screen overflow-hidden bg-[#fafafa] text-slate-800">
     <x-sidebar role="admin" active="ticket" />
 
     <div class="flex min-w-0 flex-1 flex-col">
